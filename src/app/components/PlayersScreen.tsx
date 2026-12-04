@@ -1,23 +1,50 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Player, PlayerStatsLine } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import { useData } from '../../contexts/DataContext';
 import { uploadToImageKit } from '../../lib/imagekit';
-import { getCurrentAwardTitles, getPlayerAwardCounts } from '../../lib/matchAwards';
-import { normalizePlayerStats } from '../../lib/playerStats';
-import { Plus, Edit, Trash2, User, Trophy, Target, TrendingUp, Upload, X, Award, Shield } from 'lucide-react';
+import { getPlayerAwardCounts } from '../../lib/matchAwards';
+import { getTotalPoints, normalizePlayerStats } from '../../lib/playerStats';
+import { getPlayerRecentForm } from '../../lib/storyStats';
+import { Plus, Pencil, Trash2, User, Upload, X, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface PlayersScreenProps {
   onSelectPlayer?: (id: string) => void;
 }
 
+const positionFilters = [
+  { id: 'all', label: 'All' },
+  { id: 'Forward', label: 'FWD' },
+  { id: 'Midfielder', label: 'MID' },
+  { id: 'Defender', label: 'DEF' },
+  { id: 'Goalkeeper', label: 'GK' },
+] as const;
+
+const positionShort: Record<string, string> = {
+  Forward: 'FWD',
+  Midfielder: 'MID',
+  Defender: 'DEF',
+  Goalkeeper: 'GK',
+};
+
 export function PlayersScreen({ onSelectPlayer }: PlayersScreenProps) {
   const { isAdmin } = useAuth();
   const { players, matches, addPlayer, updatePlayer, deletePlayer } = useData();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
-  const currentAwardTitles = getCurrentAwardTitles(matches);
+  const [query, setQuery] = useState('');
+  const [position, setPosition] = useState<(typeof positionFilters)[number]['id']>('all');
+
+  const activeCount = players.filter((p) => p.status === 'active').length;
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return [...players]
+      .filter((p) => position === 'all' || p.position === position)
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.nickname?.toLowerCase().includes(q))
+      .sort((a, b) => getTotalPoints(b) - getTotalPoints(a));
+  }, [players, query, position]);
 
   const handleDeletePlayer = async (id: string) => {
     if (!confirm('Are you sure you want to delete this player?')) return;
@@ -31,192 +58,170 @@ export function PlayersScreen({ onSelectPlayer }: PlayersScreenProps) {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Players</h1>
-          <p className="text-gray-600">Manage your team members</p>
+    <div className="px-4 sm:px-6 pt-6 lg:pt-10 max-w-6xl mx-auto">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="px-1">
+          <p className="eyebrow">
+            {players.length} players · {activeCount} active
+          </p>
+          <h1 className="page-title mt-2">Players</h1>
         </div>
-        {isAdmin && (
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg font-medium transition flex items-center gap-2"
-          >
-            <Plus className="w-5 h-5" />
-            Add Player
-          </button>
-        )}
-      </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 h-11 px-4 rounded-full bg-[var(--surface-2)] text-[#a1a1a6]">
+            <Search className="w-4 h-4" strokeWidth={2} />
+            <span className="sr-only">Search players</span>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search"
+              className="!bg-transparent !border-0 outline-none text-[15px] text-[var(--foreground)] w-36 placeholder:text-[#8e8e93]"
+            />
+          </label>
+          <div role="tablist" aria-label="Position" className="segmented">
+            {positionFilters.map((f) => {
+              const active = position === f.id;
+              return (
+                <button key={f.id} type="button" role="tab" aria-selected={active} onClick={() => setPosition(f.id)}>
+                  {active && (
+                    <motion.span
+                      layoutId="players-filter"
+                      className="segmented-thumb"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <span className="relative z-10">{f.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {isAdmin && (
+            <button type="button" onClick={() => setShowAddModal(true)} className="btn-primary !py-2.5 !px-5">
+              <Plus className="w-4 h-4" strokeWidth={2.25} />
+              Add player
+            </button>
+          )}
+        </div>
+      </header>
 
       {players.length === 0 ? (
-        <div className="bg-white rounded-xl shadow-md p-12 text-center">
-          <User className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-          <p className="text-gray-600">No players yet. {isAdmin ? 'Add some or wait for users to sign in with Google.' : ''}</p>
+        <div className="bento mt-8 text-center !py-14">
+          <User className="w-10 h-10 text-[#8e8e93] mx-auto mb-3" strokeWidth={1.5} />
+          <p className="text-[#a1a1a6]">No players yet. {isAdmin ? 'Add some or wait for users to sign in with Google.' : ''}</p>
         </div>
+      ) : visible.length === 0 ? (
+        <p className="text-[#a1a1a6] mt-10 px-1">No players match.</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {players.map((player) => {
+        <motion.div
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5 mt-8"
+          initial="hidden"
+          animate="show"
+          variants={{ hidden: {}, show: { transition: { staggerChildren: 0.035 } } }}
+        >
+          {visible.map((player) => {
             const awardCounts = getPlayerAwardCounts(matches, player.id);
-            const totalAwards =
-              awardCounts.scorer + awardCounts.assist + awardCounts.goalkeeper + awardCounts.mvp;
+            const totalAwards = awardCounts.scorer + awardCounts.assist + awardCounts.goalkeeper + awardCounts.mvp;
             const hasManualAdjustment = hasNonZeroStatAdjustment(player.manualStatsAdjustment);
-            const earnedAwards = [
-              {
-                key: 'scorer',
-                icon: Trophy,
-                label: currentAwardTitles.scorer.title,
-                value: awardCounts.scorer,
-                tone: 'gold' as const,
-              },
-              {
-                key: 'assist',
-                icon: Target,
-                label: currentAwardTitles.assist.title,
-                value: awardCounts.assist,
-                tone: 'blue' as const,
-              },
-              {
-                key: 'goalkeeper',
-                icon: Shield,
-                label: currentAwardTitles.goalkeeper.title,
-                value: awardCounts.goalkeeper,
-                tone: 'cyan' as const,
-              },
-              {
-                key: 'mvp',
-                icon: Award,
-                label: currentAwardTitles.mvp.title,
-                value: awardCounts.mvp,
-                tone: 'green' as const,
-              },
-            ].filter((award) => award.value > 0);
+            const winRate = player.matchesPlayed > 0 ? `${Math.round((player.wins / player.matchesPlayed) * 100)}%` : '—';
+            const form = getPlayerRecentForm(matches, player.id, 5);
 
             return (
-              <div
+              <motion.div
                 key={player.id}
-                className="bg-white rounded-xl shadow-md p-6 hover:shadow-lg transition cursor-pointer"
-                onClick={() => onSelectPlayer?.(player.id)}
+                className="bento group !p-6 transition-colors hover:border-white/15"
+                variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0 } }}
+                whileHover={{ y: -3 }}
               >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center overflow-hidden">
-                      {player.avatar ? (
-                        <img src={player.avatar} alt={player.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <User className="w-6 h-6 text-green-600" />
-                      )}
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-gray-900">{player.name}</h3>
-                      {player.nickname && (
-                        <p className="text-sm text-gray-500">"{player.nickname}"</p>
-                      )}
-                      {hasManualAdjustment && (
-                        <p className="text-xs font-medium text-emerald-700">Manual stat adjustments applied</p>
-                      )}
-                    </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectPlayer?.(player.id)}
+                  className="absolute inset-0 z-0 rounded-[inherit]"
+                  aria-label={`Open ${player.name}`}
+                />
+                <span
+                  aria-hidden="true"
+                  className="tabular absolute -right-1 -top-5 text-[120px] font-extrabold leading-none tracking-[-0.06em] text-white/[0.04] pointer-events-none"
+                >
+                  {getTotalPoints(player)}
+                </span>
+
+                <div className="relative pointer-events-none flex items-start justify-between">
+                  <div className="w-16 h-16 rounded-full bg-[#2c2c2e] overflow-hidden flex items-center justify-center text-2xl font-bold">
+                    {player.avatar ? (
+                      <img src={player.avatar} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      player.name.charAt(0).toUpperCase()
+                    )}
                   </div>
-                  {isAdmin && (
-                    <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => setEditingPlayer(player)}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeletePlayer(player.id)}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                  {player.position && (
+                    <span className="px-2.5 py-1 rounded-full bg-[var(--surface-2)] text-xs font-semibold text-[#a1a1a6]">
+                      {positionShort[player.position] ?? player.position}
+                    </span>
                   )}
                 </div>
 
-                <div className="space-y-2 mb-4">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-gray-600">Position</span>
-                    <span className="font-medium text-gray-900">{player.position || 'N/A'}</span>
+                <div className="relative pointer-events-none">
+                  <p className="mt-4 text-xl font-bold tracking-tight truncate">{player.name}</p>
+                  <p className="text-sm text-[#a1a1a6] truncate">{player.nickname ? `"${player.nickname}"` : '\u00a0'}</p>
+
+                  <div className="tabular grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-white/10">
+                    <Stat value={player.totalGoals} label="Goals" />
+                    <Stat value={player.totalAssists} label="Assists" />
+                    <Stat value={winRate} label="Win rate" />
                   </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-gray-600">Status</span>
-                    <span
-                      className={`px-2 py-1 rounded-full text-xs font-medium ${
-                        player.status === 'active'
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-700'
-                      }`}
-                    >
-                      {player.status}
+
+                  <div className="flex items-center justify-between mt-4 gap-2">
+                    <div className="flex gap-1" aria-label={`Form: ${form.map((f) => f.result).join(' ') || 'none'}`}>
+                      {form.map((f) => (
+                        <span key={f.match.id} className={`form-dot ${f.result} !w-2.5 !h-2.5`} />
+                      ))}
+                    </div>
+                    <span className={`text-xs font-semibold ${player.status === 'active' ? 'text-[#a1a1a6]' : 'text-[#ff9f0a]'}`}>
+                      {player.status === 'active' ? 'Active' : 'Inactive'}
                     </span>
                   </div>
-                  {totalAwards > 0 && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">Weekly awards</span>
-                      <span className="font-medium text-amber-600">{totalAwards}</span>
-                    </div>
-                  )}
-                  {player.cancellations > 0 && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">Otkazao</span>
-                      <span className="font-medium text-rose-600">{player.cancellations}× · −{player.cancellations} pts</span>
+
+                  {(totalAwards > 0 || player.cancellations > 0 || hasManualAdjustment) && (
+                    <div className="tabular flex flex-wrap gap-1.5 mt-4 text-xs">
+                      {totalAwards > 0 && (
+                        <span className="px-2 py-1 rounded-full bg-[rgba(255,214,10,0.12)] text-[#ffd60a] font-semibold">
+                          {totalAwards} {totalAwards === 1 ? 'award' : 'awards'}
+                        </span>
+                      )}
+                      {player.cancellations > 0 && (
+                        <span className="px-2 py-1 rounded-full bg-[rgba(255,159,10,0.12)] text-[#ff9f0a] font-semibold">
+                          Otkazao {player.cancellations}× · −{player.cancellations}
+                        </span>
+                      )}
+                      {hasManualAdjustment && (
+                        <span className="px-2 py-1 rounded-full bg-[var(--surface-2)] text-[#a1a1a6]">Manual adj.</span>
+                      )}
                     </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 pt-4 border-t border-gray-200">
-                  <div className="text-center">
-                    <div className="flex items-center justify-center mb-1">
-                      <Trophy className="w-4 h-4 text-yellow-600" />
-                    </div>
-                    <p className="text-2xl font-bold text-gray-900">{player.totalGoals}</p>
-                    <p className="text-xs text-gray-500">Goals</p>
-                  </div>
-                  <div className="text-center">
-                    <div className="flex items-center justify-center mb-1">
-                      <Target className="w-4 h-4 text-blue-600" />
-                    </div>
-                    <p className="text-2xl font-bold text-gray-900">{player.totalAssists}</p>
-                    <p className="text-xs text-gray-500">Assists</p>
-                  </div>
-                  <div className="text-center">
-                    <div className="flex items-center justify-center mb-1">
-                      <TrendingUp className="w-4 h-4 text-green-600" />
-                    </div>
-                    <p className="text-2xl font-bold text-gray-900">{player.matchesPlayed}</p>
-                    <p className="text-xs text-gray-500">Matches</p>
-                  </div>
-                </div>
-
-                {player.matchesPlayed > 0 && (
-                  <div className="mt-4 pt-4 border-t border-gray-200">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">Win Rate</span>
-                      <span className="font-medium text-green-600">
-                        {((player.wins / player.matchesPlayed) * 100).toFixed(0)}%
-                      </span>
-                    </div>
+                {isAdmin && (
+                  <div className="relative z-10 flex gap-1 mt-4 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      onClick={() => setEditingPlayer(player)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-2)] text-xs font-medium hover:bg-[var(--surface-3)]"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePlayer(player.id)}
+                      aria-label={`Delete ${player.name}`}
+                      className="inline-flex items-center px-2.5 py-1.5 rounded-full text-[#ff453a] hover:bg-[rgba(255,69,58,0.12)]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
-
-                {totalAwards > 0 && (
-                  <div className="mt-4 pt-4 border-t border-gray-200 grid grid-cols-2 gap-2 text-xs">
-                    {earnedAwards.map((award) => (
-                      <AwardChip
-                        key={award.key}
-                        icon={award.icon}
-                        label={award.label}
-                        value={award.value}
-                        tone={award.tone}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
+              </motion.div>
             );
           })}
-        </div>
+        </motion.div>
       )}
 
       {showAddModal && (
@@ -265,57 +270,11 @@ export function PlayersScreen({ onSelectPlayer }: PlayersScreenProps) {
   );
 }
 
-function AwardChip({
-  icon: Icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: number;
-  tone: 'gold' | 'blue' | 'cyan' | 'green';
-}) {
-  const toneStyles = {
-    gold: {
-      shell: 'border-amber-400/20 bg-[linear-gradient(135deg,rgba(120,74,10,0.34),rgba(32,24,14,0.92))] text-amber-100',
-      icon: 'border-amber-300/20 bg-amber-400/12 text-amber-300',
-      value: 'border-amber-300/20 bg-black/20 text-amber-200',
-    },
-    blue: {
-      shell: 'border-sky-400/20 bg-[linear-gradient(135deg,rgba(18,57,112,0.34),rgba(15,21,38,0.92))] text-sky-100',
-      icon: 'border-sky-300/20 bg-sky-400/12 text-sky-300',
-      value: 'border-sky-300/20 bg-black/20 text-sky-200',
-    },
-    cyan: {
-      shell: 'border-cyan-400/20 bg-[linear-gradient(135deg,rgba(10,82,93,0.34),rgba(13,24,30,0.92))] text-cyan-100',
-      icon: 'border-cyan-300/20 bg-cyan-400/12 text-cyan-300',
-      value: 'border-cyan-300/20 bg-black/20 text-cyan-200',
-    },
-    green: {
-      shell: 'border-emerald-400/20 bg-[linear-gradient(135deg,rgba(11,92,66,0.34),rgba(14,28,24,0.92))] text-emerald-100',
-      icon: 'border-emerald-300/20 bg-emerald-400/12 text-emerald-300',
-      value: 'border-emerald-300/20 bg-black/20 text-emerald-200',
-    },
-  } as const;
-
-  const styles = toneStyles[tone];
-
+function Stat({ value, label }: { value: number | string; label: string }) {
   return (
-    <div className={`rounded-xl border px-2.5 py-2 ${styles.shell}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${styles.icon}`}>
-            <Icon className="w-3 h-3" />
-          </span>
-          <span className="truncate text-[10px] font-semibold uppercase tracking-[0.08em]">
-            {label}
-          </span>
-        </span>
-        <span className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-lg border px-1.5 text-xs font-black tabular-nums ${styles.value}`}>
-          {value}
-        </span>
-      </div>
+    <div>
+      <p className="text-xl font-bold">{value}</p>
+      <p className="text-xs text-[#a1a1a6]">{label}</p>
     </div>
   );
 }
@@ -377,21 +336,21 @@ function PlayerModal({ player, onClose, onSave }: PlayerModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-6">
+    <div className="modal-backdrop">
+      <div className="modal-panel !block max-w-md p-6 overflow-y-auto">
+        <h2 className="modal-title mb-6">
           {player ? 'Edit Player' : 'Add New Player'}
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Photo</label>
+            <label className="field-label">Photo</label>
             <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-full bg-green-100 overflow-hidden flex items-center justify-center shrink-0">
+              <div className="w-20 h-20 rounded-full bg-[#2c2c2e] overflow-hidden flex items-center justify-center shrink-0">
                 {formData.avatar ? (
                   <img src={formData.avatar} alt="avatar" className="w-full h-full object-cover" />
                 ) : (
-                  <User className="w-8 h-8 text-green-600" />
+                  <User className="w-8 h-8 text-[#8e8e93]" strokeWidth={1.5} />
                 )}
               </div>
               <div className="flex flex-col gap-2">
@@ -410,7 +369,7 @@ function PlayerModal({ player, onClose, onSave }: PlayerModalProps) {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
-                  className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 transition disabled:opacity-60"
+                  className="btn-secondary !py-2 text-sm disabled:opacity-60"
                 >
                   <Upload className="w-4 h-4" />
                   {uploading ? 'Uploading…' : formData.avatar ? 'Replace' : 'Upload'}
@@ -419,7 +378,7 @@ function PlayerModal({ player, onClose, onSave }: PlayerModalProps) {
                   <button
                     type="button"
                     onClick={() => setFormData({ ...formData, avatar: '' })}
-                    className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg transition"
+                    className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-[#ff453a] hover:bg-[rgba(255,69,58,0.12)] rounded-full transition"
                   >
                     <X className="w-4 h-4" />
                     Remove
@@ -430,43 +389,43 @@ function PlayerModal({ player, onClose, onSave }: PlayerModalProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Name *</label>
+            <label className="field-label">Name *</label>
             <input
               type="text"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+              className="field-input"
               required
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Email *</label>
+            <label className="field-label">Email *</label>
             <input
               type="email"
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+              className="field-input"
               required
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Nickname</label>
+            <label className="field-label">Nickname</label>
             <input
               type="text"
               value={formData.nickname}
               onChange={(e) => setFormData({ ...formData, nickname: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+              className="field-input"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Position</label>
+            <label className="field-label">Position</label>
             <select
               value={formData.position}
               onChange={(e) => setFormData({ ...formData, position: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+              className="field-input"
             >
               <option value="">Select position</option>
               <option value="Goalkeeper">Goalkeeper</option>
@@ -477,20 +436,20 @@ function PlayerModal({ player, onClose, onSave }: PlayerModalProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+            <label className="field-label">Status</label>
             <select
               value={formData.status}
               onChange={(e) =>
                 setFormData({ ...formData, status: e.target.value as 'active' | 'inactive' })
               }
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+              className="field-input"
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
           </div>
 
-          <div className="rounded-xl border border-gray-200 p-4 space-y-4">
+          <div className="rounded-2xl bg-[var(--surface-2)] p-4 space-y-4">
             <div>
               <h3 className="text-sm font-semibold text-gray-900">Manual stat adjustments</h3>
               <p className="text-xs text-gray-500 mt-1">
@@ -610,13 +569,13 @@ function PlayerModal({ player, onClose, onSave }: PlayerModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition"
+              className="btn-secondary flex-1"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition"
+              className="btn-primary flex-1 !py-2.5"
             >
               {player ? 'Update' : 'Add'} Player
             </button>
@@ -638,12 +597,12 @@ function StatAdjustmentInput({
 }) {
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-2">{label}</label>
+      <label className="field-label">{label}</label>
       <input
         type="number"
         value={value}
         onChange={(e) => onChange(Number(e.target.value) || 0)}
-        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+        className="field-input"
       />
     </div>
   );

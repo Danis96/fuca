@@ -170,6 +170,8 @@ export function MatchesScreen() {
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [createMatchPreset, setCreateMatchPreset] = useState<MatchDraftPreset | null>(null);
   const [devEmailSandbox, setDevEmailSandbox] = useState<DevEmailSandboxState>(loadDevEmailSandboxState);
+  const [view, setView] = useState<'upcoming' | 'results'>('upcoming');
+  const viewTouched = useRef(false);
 
   const upcomingMatches = matches.filter((m) => m.status === 'scheduled');
   const completedMatches = matches.filter((m) => m.status === 'completed');
@@ -184,6 +186,11 @@ export function MatchesScreen() {
   useEffect(() => {
     saveDevEmailSandboxState(devEmailSandbox);
   }, [devEmailSandbox]);
+
+  useEffect(() => {
+    if (viewTouched.current) return;
+    setView(upcomingMatches.length === 0 && completedMatches.length > 0 ? 'results' : 'upcoming');
+  }, [upcomingMatches.length, completedMatches.length]);
 
   useEffect(() => {
     if (!selectedMatch) return;
@@ -225,32 +232,53 @@ export function MatchesScreen() {
     }
   };
 
+  const sortedUpcoming = [...upcomingMatches].sort((a, b) => a.date.getTime() - b.date.getTime());
+  const sortedResults = [...completedMatches].sort((a, b) => b.date.getTime() - a.date.getTime());
+  const [nextMatch, ...laterMatches] = sortedUpcoming;
+
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex items-end justify-between mb-8 flex-wrap gap-4">
-        <div>
-          <div className="pill mb-3">
-            <Calendar className="w-3 h-3" />
-            Sezona {activeSeason.name}
-          </div>
-          <h1 className="text-4xl font-bold tracking-tight mb-1">Matches</h1>
-          <p className="text-gray-500">View and manage Sunday League fixtures.</p>
+    <div className="px-4 sm:px-6 pt-6 lg:pt-10 max-w-6xl mx-auto">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="px-1">
+          <p className="eyebrow">
+            Season {activeSeason.name} · {completedMatches.length} played
+          </p>
+          <h1 className="page-title mt-2">Matches</h1>
         </div>
-        {isAdmin && (
-          <motion.button
-            onClick={() => openCreateMatchModal()}
-            className="btn-primary px-5 py-3 inline-flex items-center gap-2"
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
-          >
-            <Plus className="w-4 h-4" />
-            Schedule Match
-          </motion.button>
-        )}
-      </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="tablist" aria-label="Filter matches" className="segmented">
+            {(
+              [
+                ['upcoming', `Upcoming · ${upcomingMatches.length}`],
+                ['results', `Results · ${completedMatches.length}`],
+              ] as const
+            ).map(([id, label]) => {
+              const active = view === id;
+              return (
+                <button key={id} type="button" role="tab" aria-selected={active} onClick={() => { viewTouched.current = true; setView(id); }}>
+                  {active && (
+                    <motion.span
+                      layoutId="matches-view"
+                      className="segmented-thumb"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {isAdmin && (
+            <button type="button" onClick={() => openCreateMatchModal()} className="btn-primary !py-2.5 !px-5">
+              <Plus className="w-4 h-4" strokeWidth={2.25} />
+              Schedule match
+            </button>
+          )}
+        </div>
+      </header>
 
       {isSuperAdmin && (
-        <div className="rounded-[1.4rem] border border-amber-400/20 bg-[linear-gradient(135deg,rgba(245,158,11,0.12),rgba(3,7,18,0.8))] p-5 mb-8">
+        <div className="mt-8 rounded-[1.75rem] border border-[rgba(255,159,10,0.2)] bg-[rgba(255,159,10,0.06)] p-6">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
             <div className="max-w-2xl">
               <div className="pill mb-3 border-amber-300/20 bg-amber-500/10 text-amber-100">
@@ -356,46 +384,54 @@ export function MatchesScreen() {
         </div>
       )}
 
-      <div className="space-y-10">
-        <Section
-          title="Upcoming"
-          accent="#60a5fa"
-          count={upcomingMatches.length}
-          emptyIcon={Calendar}
-          emptyText="No upcoming matches scheduled"
-          isEmpty={upcomingMatches.length === 0}
-        >
-          {upcomingMatches.map((match, idx) => (
-            <MatchCard
-              key={match.id}
-              match={match}
-              onClick={() => setSelectedMatch(match)}
-              isAdmin={isAdmin}
-              onDelete={() => handleDelete(match.id)}
-              delay={idx * 0.05}
-            />
-          ))}
-        </Section>
-
-        <Section
-          title="Completed"
-          accent="#10b981"
-          count={completedMatches.length}
-          emptyIcon={Trophy}
-          emptyText="No completed matches yet"
-          isEmpty={completedMatches.length === 0}
-        >
-          {completedMatches.map((match, idx) => (
-            <MatchCard
-              key={match.id}
-              match={match}
-              onClick={() => setSelectedMatch(match)}
-              isAdmin={isAdmin}
-              onDelete={() => handleDelete(match.id)}
-              delay={idx * 0.05}
-            />
-          ))}
-        </Section>
+      <div className="mt-8">
+        {view === 'upcoming' ? (
+          nextMatch ? (
+            <div className="space-y-4 lg:space-y-5">
+              <NextMatchCard
+                match={nextMatch}
+                players={players}
+                isAdmin={isAdmin}
+                onOpen={() => setSelectedMatch(nextMatch)}
+                onDelete={() => handleDelete(nextMatch.id)}
+              />
+              {laterMatches.length > 0 && (
+                <>
+                  <h2 className="text-2xl font-extrabold tracking-[-0.03em] pt-6 px-1">Later</h2>
+                  {laterMatches.map((match, idx) => (
+                    <MatchCard
+                      key={match.id}
+                      match={match}
+                      onClick={() => setSelectedMatch(match)}
+                      isAdmin={isAdmin}
+                      onDelete={() => handleDelete(match.id)}
+                      delay={idx * 0.05}
+                    />
+                  ))}
+                </>
+              )}
+            </div>
+          ) : (
+            <EmptyState icon={Calendar} text="No upcoming matches scheduled" />
+          )
+        ) : sortedResults.length > 0 ? (
+          <div className="space-y-3">
+            {sortedResults.map((match, idx) => (
+              <ResultRow
+                key={match.id}
+                match={match}
+                players={players}
+                featured={idx === 0}
+                isAdmin={isAdmin}
+                onClick={() => setSelectedMatch(match)}
+                onDelete={() => handleDelete(match.id)}
+                delay={Math.min(idx, 8) * 0.04}
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon={Trophy} text="No completed matches yet" />
+        )}
       </div>
 
       <AnimatePresence>
@@ -455,37 +491,236 @@ export function MatchesScreen() {
   );
 }
 
-interface SectionProps {
-  title: string;
-  accent: string;
-  count: number;
-  children: React.ReactNode;
-  emptyIcon: React.ComponentType<{ className?: string }>;
-  emptyText: string;
-  isEmpty: boolean;
+function EmptyState({ icon: Icon, text }: { icon: React.ComponentType<{ className?: string }>; text: string }) {
+  return (
+    <div className="bento text-center !py-14">
+      <Icon className="w-8 h-8 text-[#8e8e93] mx-auto mb-3" />
+      <p className="text-[#a1a1a6]">{text}</p>
+    </div>
+  );
 }
 
-function Section({ title, accent, count, children, emptyIcon: EmptyIcon, emptyText, isEmpty }: SectionProps) {
+function DateTile({ date, size = 'md' }: { date: Date; size?: 'md' | 'lg' }) {
+  const lg = size === 'lg';
   return (
-    <div>
-      <div className="flex items-center gap-3 mb-4">
-        <span className="w-1 h-6 rounded-full" style={{ background: accent }} />
-        <h2 className="text-xl font-bold">{title}</h2>
-        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-white/[0.04] border border-white/5 text-gray-400">
-          {count}
+    <div
+      className={`shrink-0 text-center rounded-3xl bg-white/[0.06] ${lg ? 'w-24 sm:w-28 py-3 sm:py-4' : 'w-16 py-2'}`}
+    >
+      <div className={`font-semibold uppercase tracking-[0.1em] text-[var(--brand)] ${lg ? 'text-[13px]' : 'text-[11px]'}`}>
+        {format(date, 'MMM')}
+      </div>
+      <div className={`tabular font-extrabold tracking-[-0.04em] leading-[1.05] ${lg ? 'text-5xl' : 'text-[28px]'}`}>
+        {format(date, 'dd')}
+      </div>
+      <div className={`text-[#a1a1a6] ${lg ? 'text-[13px]' : 'text-[11px]'}`}>{format(date, lg ? 'EEEE' : 'EEE')}</div>
+    </div>
+  );
+}
+
+function NextMatchCard({
+  match,
+  players,
+  isAdmin,
+  onOpen,
+  onDelete,
+}: {
+  match: Match;
+  players: Player[];
+  isAdmin: boolean;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const rsvps = match.rsvps ?? [];
+  const count = (status: MatchRsvpStatus) => rsvps.filter((r) => r.status === status).length;
+  const activeCount = players.filter((p) => p.status === 'active').length;
+  const noReply = Math.max(0, activeCount - rsvps.length);
+  const kickoff = getKickoffDateForMatch(match);
+  const diff = kickoff ? kickoff.getTime() - Date.now() : 0;
+  const countdown =
+    kickoff && diff > 0
+      ? `${Math.floor(diff / 86_400_000)}d ${Math.floor((diff % 86_400_000) / 3_600_000)}h ${Math.floor((diff % 3_600_000) / 60_000)}m`
+      : getCountdownLabel(match);
+  const squadA = match.teamA.playerIds.map((id) => players.find((p) => p.id === id)).filter((p): p is Player => Boolean(p));
+  const squadB = match.teamB.playerIds.map((id) => players.find((p) => p.id === id)).filter((p): p is Player => Boolean(p));
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(getMatchRsvpUrl(match.id));
+      toast.success('RSVP link copied');
+    } catch {
+      toast.error('Failed to copy RSVP link');
+    }
+  };
+
+  return (
+    <>
+      <motion.section
+        className="relative overflow-hidden rounded-[2.25rem] border border-white/[0.06] p-6 sm:p-10"
+        style={{ background: 'radial-gradient(110% 100% at 0% 0%, #0f2a18 0%, #050806 50%, #0d0d0f 100%)' }}
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <div className="flex flex-wrap items-start gap-6 sm:gap-8">
+          <DateTile date={match.date} size="lg" />
+          <div className="flex-1 basis-[320px] min-w-0">
+            <p className="eyebrow !text-[var(--brand)]">Next match · RSVP open</p>
+            <h2 className="text-3xl sm:text-[40px] font-extrabold tracking-[-0.035em] leading-tight mt-2">
+              {match.time} at {match.location}
+            </h2>
+            <p className="tabular text-[17px] text-[#a1a1a6] mt-2">Kickoff in {countdown}</p>
+            <div className="tabular flex flex-wrap gap-2 mt-6 text-sm">
+              <span className="px-3.5 py-2 rounded-full bg-[rgba(48,209,88,0.14)] text-[var(--brand)] font-semibold">
+                {count('in')} in
+              </span>
+              <span className="px-3.5 py-2 rounded-full bg-[var(--surface-2)]">{count('maybe')} maybe</span>
+              <span className="px-3.5 py-2 rounded-full bg-[var(--surface-2)] text-[#a1a1a6]">{count('out')} out</span>
+              <span className="px-3.5 py-2 rounded-full bg-[var(--surface-2)] text-[#a1a1a6]">{noReply} no reply</span>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2.5 w-full sm:w-56">
+            <button type="button" onClick={onOpen} className="btn-primary">
+              {isAdmin ? 'Manage match' : 'Match details'}
+            </button>
+            <button type="button" onClick={copyLink} className="btn-ghost">
+              <Copy className="w-4 h-4" />
+              Share RSVP link
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onDelete}
+                className="text-sm text-[#ff453a] hover:underline self-center mt-1"
+              >
+                Delete match
+              </button>
+            )}
+          </div>
+        </div>
+        {match.notes && (
+          <p className="mt-6 pt-5 border-t border-white/[0.08] text-sm text-[#a1a1a6]">{match.notes}</p>
+        )}
+      </motion.section>
+
+      {(squadA.length > 0 || squadB.length > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5">
+          <SquadList name={match.teamA.name || 'Team A'} players={squadA} side="a" />
+          <SquadList name={match.teamB.name || 'Team B'} players={squadB} side="b" />
+        </div>
+      )}
+    </>
+  );
+}
+
+function SquadList({ name, players, side }: { name: string; players: Player[]; side: 'a' | 'b' }) {
+  return (
+    <article className="bento">
+      <div className="flex items-baseline justify-between">
+        <p className="eyebrow">Squad · {players.length}</p>
+        <span className="font-bold" style={{ color: side === 'a' ? 'var(--team-a)' : 'var(--team-b)' }}>
+          {name}
         </span>
       </div>
-      {isEmpty ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">
-            <EmptyIcon className="w-6 h-6" />
-          </div>
-          <p className="text-gray-500">{emptyText}</p>
-        </div>
+      {players.length > 0 ? (
+        <ul className="mt-3">
+          {players.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 py-2.5 border-b border-white/[0.06] last:border-0">
+              <span
+                className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-sm font-bold shrink-0"
+                style={{ background: side === 'a' ? '#2c2c2e' : 'rgba(10,132,255,0.2)' }}
+              >
+                {p.avatar ? <img src={p.avatar} alt="" className="w-full h-full object-cover" /> : p.name.charAt(0).toUpperCase()}
+              </span>
+              <span className="flex-1 font-medium truncate">{p.name}</span>
+              <span className="text-[13px] text-[#a1a1a6]">{p.position || ''}</span>
+            </li>
+          ))}
+        </ul>
       ) : (
-        <div className="grid grid-cols-1 gap-4">{children}</div>
+        <p className="text-sm text-[#a1a1a6] mt-3">No players assigned yet.</p>
       )}
-    </div>
+    </article>
+  );
+}
+
+function ResultRow({
+  match,
+  players,
+  featured,
+  isAdmin,
+  onClick,
+  onDelete,
+  delay,
+}: {
+  match: Match;
+  players: Player[];
+  featured: boolean;
+  isAdmin: boolean;
+  onClick: () => void;
+  onDelete: () => void;
+  delay: number;
+}) {
+  const aScore = match.teamA.score ?? 0;
+  const bScore = match.teamB.score ?? 0;
+  const mvp = match.mvpId ? players.find((p) => p.id === match.mvpId) : undefined;
+  const photo = featured ? resolvePostGamePhotoPath(match) : undefined;
+
+  return (
+    <motion.article
+      className={`bento group !p-0 overflow-hidden transition-colors hover:border-white/15 ${featured ? '' : ''}`}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, delay }}
+    >
+      <button
+        type="button"
+        onClick={onClick}
+        className={`w-full flex flex-wrap items-center gap-4 sm:gap-6 text-left ${featured ? 'p-6 sm:p-8' : 'px-5 sm:px-8 py-4'}`}
+      >
+        <DateTile date={match.date} />
+        <span className="flex-1 min-w-[220px] flex items-center justify-center gap-3 sm:gap-5">
+          <span className="flex-1 text-right font-semibold truncate">{match.teamA.name || 'Team A'}</span>
+          <span
+            className={`tabular font-extrabold tracking-[-0.05em] leading-none whitespace-nowrap ${
+              featured ? 'text-5xl sm:text-6xl' : 'text-3xl'
+            }`}
+          >
+            {aScore}
+            <span className="text-[#48484a] mx-2 sm:mx-3">–</span>
+            <span className="text-[var(--team-b)]">{bScore}</span>
+          </span>
+          <span className="flex-1 font-semibold truncate text-[var(--team-b)]">{match.teamB.name || 'Team B'}</span>
+        </span>
+        <span className="flex items-center gap-3 text-sm text-[#a1a1a6] ml-auto">
+          {mvp && <span>MVP {mvp.name}</span>}
+          <ChevronRight className="w-5 h-5 text-[#48484a] group-hover:text-[#a1a1a6] transition-colors" />
+        </span>
+      </button>
+      {featured && photo && (
+        <div className="px-6 sm:px-8 pb-6 sm:pb-8 -mt-2">
+          <PostGamePhoto src={photo} alt={`Post game photo from ${format(match.date, 'MMMM dd, yyyy')}`} compact />
+        </div>
+      )}
+      {isAdmin && (
+        <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <button
+            type="button"
+            onClick={onDelete}
+            className="btn-danger-soft"
+            aria-label="Delete match"
+            title="Delete match"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </motion.article>
   );
 }
 
@@ -498,111 +733,41 @@ interface MatchCardProps {
 }
 
 function MatchCard({ match, onClick, isAdmin, onDelete, delay = 0 }: MatchCardProps) {
-  const isCompleted = match.status === 'completed';
-  const accent = isCompleted ? '#10b981' : '#3b82f6';
-  const aScore = match.teamA.score ?? 0;
-  const bScore = match.teamB.score ?? 0;
-  const winner: 'a' | 'b' | 'draw' | null = isCompleted
-    ? aScore > bScore ? 'a' : bScore > aScore ? 'b' : 'draw'
-    : null;
-
   return (
     <motion.div
       onClick={onClick}
-      className="match-card v2"
-      style={{ ['--card-accent' as any]: accent }}
+      className="bento cursor-pointer flex flex-wrap items-center gap-5 !py-5 hover:border-white/15 transition-colors"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, delay }}
     >
-      <div className="match-card-glow" aria-hidden />
-
-      <div className="match-card-header">
-        <div className="date-tile">
-          <span className="date-tile-month">{format(match.date, 'MMM')}</span>
-          <span className="date-tile-day">{format(match.date, 'dd')}</span>
-          <span className="date-tile-weekday">{format(match.date, 'EEE')}</span>
-        </div>
-
-        <div className="match-card-meta">
-          <p className="match-card-title">{format(match.date, 'EEEE')}</p>
-          <p className="match-card-subtitle">{format(match.date, 'MMMM dd, yyyy')}</p>
-          <div className="match-card-meta-row">
-            <span className="meta-chip">
-              <Clock className="w-3.5 h-3.5" />
-              {match.time}
-            </span>
-            <span className="meta-chip">
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{match.location}</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="match-card-actions">
-          <span className={`match-status-pill ${isCompleted ? 'completed' : 'scheduled'}`}>
-            <span className="dot" />
-            {match.status}
-          </span>
-          {isAdmin && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              className="btn-danger-soft"
-              title="Delete match"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+      <DateTile date={match.date} />
+      <div className="flex-1 min-w-0">
+        <p className="text-xl font-bold tracking-tight">{format(match.date, 'EEEE')} · {match.time}</p>
+        <p className="text-sm text-[#a1a1a6] mt-0.5 flex items-center gap-1.5 truncate">
+          <MapPin className="w-3.5 h-3.5 shrink-0" />
+          {match.location}
+        </p>
       </div>
-
-      <div className="scoreboard v2">
-        <div className={`team-block team-a ${winner === 'a' ? 'is-winner' : ''} ${winner && winner !== 'a' && winner !== 'draw' ? 'is-loser' : ''}`}>
-          <span className="team-stripe" aria-hidden />
-          <div className="team-block-inner">
-            <span className="team-label">Team A</span>
-            <span className="team-meta">
-              <Users className="w-3.5 h-3.5" />
-              {match.teamA.playerIds.length} {match.teamA.playerIds.length === 1 ? 'player' : 'players'}
-            </span>
-          </div>
-          {isCompleted && <span className="team-score">{aScore}</span>}
-        </div>
-
-        <div className={`vs-divider ${isCompleted ? 'is-final' : ''}`}>
-          {isCompleted ? (
-            <span className="vs-final">FT</span>
-          ) : (
-            <>
-              <span className="vs-text">VS</span>
-              <span className="vs-pulse" aria-hidden />
-            </>
-          )}
-        </div>
-
-        <div className={`team-block team-b ${winner === 'b' ? 'is-winner' : ''} ${winner && winner !== 'b' && winner !== 'draw' ? 'is-loser' : ''}`}>
-          {isCompleted && <span className="team-score">{bScore}</span>}
-          <div className="team-block-inner align-right">
-            <span className="team-label">Team B</span>
-            <span className="team-meta">
-              <Users className="w-3.5 h-3.5" />
-              {match.teamB.playerIds.length} {match.teamB.playerIds.length === 1 ? 'player' : 'players'}
-            </span>
-          </div>
-          <span className="team-stripe" aria-hidden />
-        </div>
-      </div>
-
-      {isCompleted && (
-        <PostGamePhoto
-          src={resolvePostGamePhotoPath(match)}
-          alt={`Post game photo from ${format(match.date, 'MMMM dd, yyyy')}`}
-          compact
-        />
+      <span className="tabular text-sm text-[#a1a1a6] flex items-center gap-1.5">
+        <Users className="w-4 h-4" />
+        {match.teamA.playerIds.length + match.teamB.playerIds.length} assigned
+      </span>
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          className="btn-danger-soft"
+          aria-label="Delete match"
+          title="Delete match"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
       )}
+      <ChevronRight className="w-5 h-5 text-[#48484a]" />
     </motion.div>
   );
 }
@@ -1337,13 +1502,22 @@ function MatchDetailsModal({
   }
 
   const isCompleted = match.status === 'completed';
+  const scoreA = match.teamA.score ?? 0;
+  const scoreB = match.teamB.score ?? 0;
+  const winner = isCompleted ? (scoreA > scoreB ? 'A' : scoreB > scoreA ? 'B' : null) : null;
+  const awardLabels = [
+    ['scorer', 'Scorer', Trophy],
+    ['assist', 'Assist', Sparkles],
+    ['goalkeeper', 'Goalkeeper', Shield],
+    ['mvp', 'Best player', Award],
+  ] as const;
 
   return (
     <ModalShell
-      title="Match Details"
-      subtitle={format(match.date, 'EEEE, MMMM dd, yyyy')}
+      title="Match details"
+      subtitle={format(match.date, 'EEEE, d MMMM yyyy')}
       onClose={onClose}
-      maxWidth="64rem"
+      maxWidth="56rem"
       footer={
         <div className="match-details-footer-actions">
           <button onClick={onClose} className="btn-secondary flex-1">
@@ -1359,420 +1533,104 @@ function MatchDetailsModal({
                     className="btn-secondary flex-1 inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <Mail className="w-4 h-4" />
-                    {sendingInvites ? 'Sending…' : 'Send Invites'}
+                    {sendingInvites ? 'Sending…' : 'Send invites'}
                   </button>
                   <button onClick={() => setView('teams')} className="btn-secondary flex-1 inline-flex items-center justify-center gap-2">
                     <ArrowRightLeft className="w-4 h-4" />
                     Teams
                   </button>
-                  <button onClick={() => setView('awards')} className="btn-secondary flex-1 inline-flex items-center justify-center gap-2">
-                    <Pencil className="w-4 h-4" />
-                    Edit Awards
-                  </button>
                 </>
               )}
-              <button onClick={() => setView('result')} className="btn-primary flex-1 py-2.5 inline-flex items-center justify-center gap-2">
+              <button onClick={() => setView('result')} className="btn-primary flex-1 inline-flex items-center justify-center gap-2">
                 <ClipboardCheck className="w-4 h-4" />
-                {isCompleted ? 'Edit Result' : 'Record Result'}
+                {isCompleted ? 'Edit result' : 'Record result'}
               </button>
             </>
           )}
         </div>
       }
     >
-      <div className="space-y-6">
-        {/* meta strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <MetaCell icon={Calendar} label="Date" value={format(match.date, 'MMM dd')} />
-          <MetaCell icon={Clock} label="Time" value={match.time} />
-          <MetaCell icon={MapPin} label="Location" value={match.location} />
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Status</span>
-            <span className={`match-status-pill ${isCompleted ? 'completed' : 'scheduled'} self-start`}>
-              <span className="dot" />
-              {match.status}
-            </span>
-          </div>
-        </div>
-
-        {isAdmin && match.status !== 'completed' && (
-          <>
-            <div className="rounded-[1.4rem] border border-emerald-500/20 bg-[linear-gradient(135deg,rgba(16,185,129,0.14),rgba(3,7,18,0.78))] p-5 shadow-[0_20px_60px_-30px_rgba(16,185,129,0.65)]">
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0">
-                    <div className="pill mb-3 border-emerald-400/20 bg-emerald-500/10 text-emerald-200">
-                      <Mail className="w-3 h-3" />
-                      Personal Reminder
-                    </div>
-                    <h3 className="text-xl font-bold mb-1">Send a match-ready reminder</h3>
-                    <p className="text-sm text-emerald-100/70 max-w-2xl">
-                      Every player gets their own message with kickoff timing, team assignment, teammates, and opposition so nobody has to guess where they belong.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowReminderDetails((current) => !current)}
-                    aria-expanded={showReminderDetails}
-                    className="inline-flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-left transition-colors hover:border-white/20 hover:bg-black/30"
-                  >
-                    <div className="text-left">
-                      <p className="text-[10px] uppercase tracking-[0.24em] text-emerald-200/60 mb-1">Reminder Summary</p>
-                      <p className="text-sm font-semibold text-white">{totalReminderRecipients} players ready</p>
-                      <p className="text-xs text-emerald-100/60">{countdownLabel}</p>
-                    </div>
-                    <ChevronDown className={`w-4 h-4 shrink-0 text-emerald-100/75 transition-transform duration-200 ${showReminderDetails ? 'rotate-180' : ''}`} />
-                  </button>
-                </div>
-
-                <AnimatePresence initial={false}>
-                  {showReminderDetails && (
-                    <motion.div
-                      key="reminder-details"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.22, ease: 'easeOut' }}
-                      className="overflow-hidden"
-                    >
-                      <div className="pt-1 space-y-4">
-                        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-4 items-start">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-                            <div className="self-start rounded-2xl border border-white/10 bg-black/20 px-4 py-3">
-                              <p className="text-[10px] uppercase tracking-[0.24em] text-emerald-200/60 mb-1">Time Until Match</p>
-                              <p className="text-lg font-semibold text-white">{countdownLabel}</p>
-                              {kickoffAt && (
-                                <p className="text-xs text-emerald-100/60 mt-1">
-                                  {format(kickoffAt, 'EEE, MMM dd · HH:mm')}
-                                </p>
-                              )}
-                            </div>
-                            <div className="self-start rounded-2xl border border-white/10 bg-black/20 px-4 py-3">
-                              <p className="text-[10px] uppercase tracking-[0.24em] text-emerald-200/60 mb-1">Recipients</p>
-                              <p className="text-lg font-semibold text-white">{totalReminderRecipients} players</p>
-                              <p className="text-xs text-emerald-100/60 mt-1">
-                                Team A {reminderTeamAPlayers.length} · Team B {reminderTeamBPlayers.length}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
-                              <div>
-                                <p className="text-sm font-semibold text-white">Reminder Preview</p>
-                                <p className="text-xs text-emerald-100/60">A quick look at what gets sent</p>
-                              </div>
-                              <button
-                                onClick={handleSendReminder}
-                                disabled={sendingReminder}
-                                className="btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 disabled:opacity-60 disabled:cursor-not-allowed"
-                              >
-                                <Mail className="w-4 h-4" />
-                                {sendingReminder ? 'Sending…' : 'Send Reminder Now'}
-                              </button>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                              <div className="rounded-xl border border-emerald-400/15 bg-emerald-500/8 px-4 py-3">
-                                <p className="text-[10px] uppercase tracking-[0.22em] text-emerald-200/55 mb-2">What They Get</p>
-                                <div className="grid gap-1.5 text-sm text-emerald-50">
-                                  <p>Exact countdown to kickoff</p>
-                                  <p>Assigned team and teammate list</p>
-                                  <p>Opposition roster and match location</p>
-                                </div>
-                              </div>
-                              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                                <p className="text-[10px] uppercase tracking-[0.22em] text-emerald-200/55 mb-2">Delivery Rules</p>
-                                <div className="grid gap-1.5 text-sm text-white">
-                                  <p>Only players in teams and available</p>
-                                  <p>Skips inactive and RSVP-out players</p>
-                                  <p>Automatic send in the last hour</p>
-                                  <p>One personalized version per player</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <p className="mt-3 text-xs text-emerald-100/60">
-                              Automatic reminders still go out during the last hour before kickoff. This button is your manual override, and it only targets assigned players who are actually available for the match.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <ReminderTeamPanel title={match.teamA.name} variant="a" players={reminderTeamAPlayers} />
-                          <ReminderTeamPanel title={match.teamB.name} variant="b" players={reminderTeamBPlayers} />
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-white/10 bg-black/20 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-white">Sideline Goal Entry</p>
-                  <p className="text-sm text-emerald-100/65">
-                    Log scorer and assist while the match is live. Goals stay attached to this match and are reused when the final result is saved.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setView('goal')}
-                  className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto"
-                >
-                  <Plus className="w-4 h-4" />
-                  Log Goal
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-
-        {match.status === 'scheduled' && (
-          <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <h3 className="font-bold mb-1">Share RSVP Link</h3>
-                <p className="text-sm text-gray-500">
-                  Players can open the link, check in, and get added to the team selection pool.
-                </p>
-              </div>
-              {isAdmin && (
-                <button onClick={copyRsvpLink} className="btn-secondary inline-flex items-center gap-2">
-                  <Copy className="w-4 h-4" />
-                  Copy Link
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-3 gap-3 mt-4">
-              <RsvpCountPill label="In" value={rsvpCounts.in} accent="text-emerald-300" players={rsvpPlayers.in} />
-              <RsvpCountPill label="Maybe" value={rsvpCounts.maybe} accent="text-amber-300" players={rsvpPlayers.maybe} />
-              <RsvpCountPill label="Out" value={rsvpCounts.out} accent="text-rose-300" players={rsvpPlayers.out} />
-            </div>
-            {isAdmin && (
-              <div className="mt-4 pt-4 border-t border-white/8">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                  <div className="flex-1">
-                    <label htmlFor={`cancellation-player-${match.id}`} className="text-xs uppercase tracking-wider text-gray-500 font-semibold">
-                      Evidentiraj otkazivanje
-                    </label>
-                    <select
-                      id={`cancellation-player-${match.id}`}
-                      value={cancellationPlayerId}
-                      onChange={(event) => setCancellationPlayerId(event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white"
-                    >
-                      <option value="">Odaberi igrača…</option>
-                      {cancellationCandidates.map((player) => (
-                        <option key={player.id} value={player.id}>
-                          {rsvpStatusByPlayer.get(player.id) === 'out' ? 'OUT · ' : ''}{player.name} ({player.cancellations})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRecordCancellation}
-                    disabled={!cancellationPlayerId || recordingCancellation}
-                    className="btn-secondary inline-flex items-center justify-center gap-2 px-4 py-2.5 disabled:opacity-50"
-                  >
-                    <UserMinus className="w-4 h-4" />
-                    {recordingCancellation ? 'Saving…' : 'Otkazao +1'}
-                  </button>
-                </div>
-                <p className="text-xs text-gray-500 mt-2">OUT igrači su prikazani prvi. Ukupan broj se može ispraviti kroz Edit Player.</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* scoreboard */}
-        <div className="scoreboard">
-          <div className="team-block team-a">
-            <span className="team-label">Team A</span>
-            {isCompleted && <span className="team-score">{match.teamA.score ?? 0}</span>}
-            <span className="team-meta">
-              <Users className="w-3.5 h-3.5" />
-              {teamAPlayers.length} players
-            </span>
-          </div>
-          <div className="vs-divider">{isCompleted ? '–' : 'VS'}</div>
-          <div className="team-block team-b">
-            <span className="team-label">Team B</span>
-            {isCompleted && <span className="team-score">{match.teamB.score ?? 0}</span>}
-            <span className="team-meta">
-              <Users className="w-3.5 h-3.5" />
-              {teamBPlayers.length} players
-            </span>
-          </div>
-        </div>
-
-        {isCompleted && (
-          <section className="rounded-2xl border border-white/5 bg-white/[0.02] p-4 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="mb-2 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.24em] text-emerald-300">
-                  <Camera className="h-3.5 w-3.5" />
-                  Full time memory
-                </div>
-                <h3 className="text-lg font-bold">POST GAME Pic</h3>
-                <p className="mt-1 text-sm text-gray-500">Open the team photo in a larger, distraction-free view.</p>
-              </div>
-            </div>
-
-            <PostGamePhoto
-              src={resolvePostGamePhotoPath(match)}
-              alt={`Post game photo from ${format(match.date, 'MMMM dd, yyyy')}`}
-            />
-
-            {isAdmin && (
-              <div className="mt-4 rounded-xl border border-white/8 bg-black/20 p-4">
-                <input
-                  ref={postGameFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) void handlePostGameImageUpload(file);
-                    event.target.value = '';
-                  }}
-                />
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-white">Match photo</p>
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      JPG, PNG or WebP up to 10MB. Stored in the ImageKit post-game folder.
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    {match.postGameImage && (
-                      <button
-                        type="button"
-                        onClick={handlePostGameImageRemove}
-                        disabled={uploadingPostGameImage}
-                        className="btn-danger-soft inline-flex min-h-10 items-center justify-center gap-2 px-4 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        <X className="h-4 w-4" />
-                        Remove
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => postGameFileInputRef.current?.click()}
-                      disabled={uploadingPostGameImage}
-                      className="btn-primary inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap px-4 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <Upload className="h-4 w-4" />
-                      {uploadingPostGameImage ? 'Uploading…' : match.postGameImage ? 'Replace photo' : 'Upload photo'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-
-        <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
-          <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-            <div>
-              <h3 className="font-bold">Weekly Awards</h3>
-              <p className="text-sm text-gray-500">
-                {isCompleted ? 'Winners were assigned automatically from the recorded result.' : 'These titles will be awarded automatically when the result is recorded.'}
+      <div className="space-y-4">
+        {/* hero */}
+        <section
+          className="relative overflow-hidden rounded-[1.75rem] border border-white/[0.06] p-5 sm:p-7"
+          style={{
+            background: isCompleted
+              ? 'radial-gradient(120% 100% at 50% 0%, #1c1c1e 0%, #0d0d0f 70%)'
+              : 'radial-gradient(120% 100% at 0% 0%, #0f2a18 0%, #050806 60%, #0d0d0f 100%)',
+          }}
+        >
+          <div className="flex items-center gap-4">
+            <DateTile date={match.date} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xl font-bold tracking-tight">
+                {format(match.date, 'EEE')} · {match.time}
+              </p>
+              <p className="text-sm text-[#a1a1a6] truncate flex items-center gap-1.5 mt-0.5">
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                {match.location || 'Location TBA'}
               </p>
             </div>
-            {isAdmin && match.status === 'scheduled' && (
-              <button onClick={() => setView('awards')} className="btn-secondary inline-flex items-center gap-2">
-                <Pencil className="w-4 h-4" />
-                Edit Titles
-              </button>
+            <span
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                isCompleted ? 'bg-white/[0.08] text-[#f5f5f7]' : 'bg-[rgba(48,209,88,0.14)] text-[var(--brand)]'
+              }`}
+            >
+              {isCompleted ? 'Full time' : 'Scheduled'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 mt-7 sm:mt-9">
+            <div className="text-center min-w-0">
+              <p className="eyebrow !text-[var(--team-a)] truncate">{match.teamA.name || 'Team A'}</p>
+              <p className="text-xs text-[#8e8e93] mt-1 tabular">{teamAPlayers.length} players</p>
+            </div>
+            {isCompleted ? (
+              <p className="tabular text-6xl sm:text-7xl font-extrabold tracking-[-0.05em] leading-none whitespace-nowrap">
+                <span className={winner === 'B' ? 'text-[#8e8e93]' : 'text-[var(--team-a)]'}>{scoreA}</span>
+                <span className="text-[#3a3a3c] mx-2 sm:mx-3">–</span>
+                <span className={winner === 'A' ? 'text-[#8e8e93]' : 'text-[var(--team-b)]'}>{scoreB}</span>
+              </p>
+            ) : (
+              <div className="text-center">
+                <p className="text-3xl sm:text-4xl font-extrabold tracking-[-0.04em] text-[#3a3a3c]">VS</p>
+                <p className="tabular text-sm font-semibold text-[var(--brand)] mt-1">{countdownLabel}</p>
+              </div>
             )}
+            <div className="text-center min-w-0">
+              <p className="eyebrow !text-[var(--team-b)] truncate">{match.teamB.name || 'Team B'}</p>
+              <p className="text-xs text-[#8e8e93] mt-1 tabular">{teamBPlayers.length} players</p>
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {([
-              ['scorer', 'Scorer'],
-              ['assist', 'Assist'],
-              ['goalkeeper', 'Goalkeeper'],
-              ['mvp', 'Best Player'],
-            ] as const).map(([key, fallbackLabel]) => {
-              const winner = awards[key].winnerId
-                ? players.find((player) => player.id === awards[key].winnerId)
-                : null;
 
-              return (
-                <div key={key} className="rounded-xl border border-white/5 bg-black/20 p-4">
-                  <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-1">
-                    {fallbackLabel}
-                  </p>
-                  <p className="font-medium text-white">{awards[key].title}</p>
-                  <p className="text-sm text-gray-400 mt-2">
-                    {winner ? winner.name : isCompleted ? 'No winner assigned' : 'Waiting for result'}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+          {isCompleted && mvp && (
+            <div className="mt-6 flex justify-center">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(255,214,10,0.12)] px-3.5 py-1.5 text-sm font-semibold text-[#ffd60a]">
+                <Award className="w-4 h-4" />
+                MVP · {mvp.name}
+              </span>
+            </div>
+          )}
+        </section>
 
-        {isCompleted && match.recap && (
-          <MatchRecapCard
-            recap={match.recap}
-            title="Post-match recap"
-            subtitle="Generated the moment the final score was recorded."
-          />
-        )}
-
-        {/* squads */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold">Squads</h3>
-            {isAdmin && match.status === 'scheduled' && (
-              <button onClick={() => setView('teams')} className="text-sm text-emerald-400 hover:text-emerald-300 font-medium inline-flex items-center gap-1">
-                <ArrowRightLeft className="w-3.5 h-3.5" />
-                Edit teams
-              </button>
-            )}
-          </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <SquadPanel title="Team A" variant="a" players={teamAPlayers} />
-          <SquadPanel title="Team B" variant="b" players={teamBPlayers} />
-        </div>
-        </div>
-
-        {(matchGoals.length > 0 || isCompleted) && (
-          <div>
+        {/* events */}
+        {(matchGoals.length > 0 || isCompleted || (match.saves?.length ?? 0) > 0) && (
+          <section className="bento !p-5 sm:!p-6">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-bold">Match Events</h3>
-              <span className="text-sm text-gray-500">
+              <p className="eyebrow">Match events</p>
+              <span className="text-sm text-[#8e8e93] tabular">
                 {matchGoals.length} {matchGoals.length === 1 ? 'goal' : 'goals'}
               </span>
             </div>
-            <div className="space-y-2">
-              {mvp && (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20">
-                        <Award className="w-5 h-5 text-emerald-300" />
-                      </div>
-                      <div>
-                        <p className="font-medium text-emerald-200">{mvp.name}</p>
-                        <p className="text-sm text-emerald-100/70">Suggested MVP</p>
-                      </div>
-                    </div>
-                    <span className="btn-pill team-a pointer-events-none">MVP</span>
-                  </div>
-                </div>
-              )}
-              {matchGoals.map((goal) => {
+            <div>
+              {matchGoals.map((goal, index) => {
                 const scorer = players.find((player) => player.id === goal.scorerId);
-                const assister = goal.assistId
-                  ? players.find((player) => player.id === goal.assistId)
-                  : null;
-              return (
-                  <GoalEventCard
+                const assister = goal.assistId ? players.find((player) => player.id === goal.assistId) : null;
+                const runA = matchGoals.slice(0, index + 1).filter((g) => g.team === 'A').length;
+                const runB = index + 1 - runA;
+                return (
+                  <GoalEventRow
+                    runningScore={`${runA}–${runB}`}
                     key={goal.id}
                     scorer={scorer}
                     assister={assister}
@@ -1787,83 +1645,353 @@ function MatchDetailsModal({
               {match.saves?.map((entry) => {
                 const player = players.find((candidate) => candidate.id === entry.playerId);
                 return (
-                  <div
-                    key={entry.playerId}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-cyan-500/10">
-                        <Shield className="w-5 h-5 text-cyan-300" />
-                      </div>
-                      <div>
-                        <p className="font-medium">{player?.name ?? 'Unknown player'}</p>
-                        <p className="text-sm text-gray-500">Saves</p>
-                      </div>
+                  <div key={entry.playerId} className="flex items-center gap-3 py-3 border-t border-white/[0.06] first:border-t-0">
+                    <span className="w-11 shrink-0 text-center">
+                      <Shield className="w-4 h-4 mx-auto text-[#a1a1a6]" />
+                    </span>
+                    <PlayerAvatar player={player} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold truncate">{player?.name ?? 'Unknown player'}</p>
+                      <p className="text-xs text-[#8e8e93]">Saves</p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-medium text-gray-300">{entry.saves}</p>
-                      <p className="text-xs text-gray-500">{getSavePoints(entry.saves)} pts</p>
+                    <div className="text-right tabular">
+                      <p className="font-bold">{entry.saves}</p>
+                      <p className="text-xs text-[#8e8e93]">{getSavePoints(entry.saves)} pts</p>
                     </div>
                   </div>
                 );
               })}
               {matchGoals.length === 0 && (match.saves?.length ?? 0) === 0 && (
-                <p className="text-sm text-gray-500 italic text-center py-4">
-                  No recorded events yet.
-                </p>
+                <p className="text-sm text-[#8e8e93] text-center py-6">No recorded events yet.</p>
               )}
             </div>
-          </div>
+            {isAdmin && !isCompleted && (
+              <button
+                onClick={() => setView('goal')}
+                className="btn-secondary mt-4 w-full inline-flex items-center justify-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                Log goal
+              </button>
+            )}
+          </section>
         )}
 
-        {match.notes && (
-          <div className="p-4 rounded-xl border border-white/5 bg-white/[0.02]">
-            <h3 className="font-semibold mb-1 text-sm uppercase tracking-wider text-gray-500">Notes</h3>
-            <p className="text-sm">{match.notes}</p>
+        {isAdmin && !isCompleted && matchGoals.length === 0 && (match.saves?.length ?? 0) === 0 && (
+          <section className="bento !p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="eyebrow">Sideline goal entry</p>
+              <p className="text-sm text-[#a1a1a6] mt-1.5">Log scorer and assist live. Goals are reused when the result is saved.</p>
+            </div>
+            <button onClick={() => setView('goal')} className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2">
+              <Plus className="w-4 h-4" />
+              Log goal
+            </button>
+          </section>
+        )}
+
+        {isCompleted && match.recap && (
+          <MatchRecapCard
+            recap={match.recap}
+            title="Post-match recap"
+            subtitle="Generated the moment the final score was recorded."
+          />
+        )}
+
+        {/* squads */}
+        <section className="bento !p-5 sm:!p-6">
+          <div className="flex items-center justify-between mb-4">
+            <p className="eyebrow">Squads</p>
+            {isAdmin && match.status === 'scheduled' && (
+              <button
+                onClick={() => setView('teams')}
+                className="text-sm font-semibold text-[var(--brand)] inline-flex items-center gap-1.5 hover:opacity-80"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                Edit teams
+              </button>
+            )}
           </div>
+          <div className="grid grid-cols-2 gap-4 sm:gap-6">
+            <SquadColumn title={match.teamA.name || 'Team A'} variant="a" players={teamAPlayers} mvpId={isCompleted ? match.mvpId : undefined} />
+            <SquadColumn title={match.teamB.name || 'Team B'} variant="b" players={teamBPlayers} mvpId={isCompleted ? match.mvpId : undefined} />
+          </div>
+        </section>
+
+        {/* RSVP */}
+        {match.status === 'scheduled' && (
+          <section className="bento !p-5 sm:!p-6">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div>
+                <p className="eyebrow">RSVP</p>
+                <p className="text-sm text-[#a1a1a6] mt-1.5">Players check in through the link and join the team selection pool.</p>
+              </div>
+              {isAdmin && (
+                <button onClick={copyRsvpLink} className="btn-secondary inline-flex items-center gap-2">
+                  <Copy className="w-4 h-4" />
+                  Copy link
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
+              <RsvpCountPill label="In" value={rsvpCounts.in} accent="var(--brand)" players={rsvpPlayers.in} />
+              <RsvpCountPill label="Maybe" value={rsvpCounts.maybe} accent="var(--accent-amber)" players={rsvpPlayers.maybe} />
+              <RsvpCountPill label="Out" value={rsvpCounts.out} accent="var(--accent-rose)" players={rsvpPlayers.out} />
+            </div>
+            {isAdmin && (
+              <div className="mt-5 pt-5 border-t border-white/[0.06]">
+                <label htmlFor={`cancellation-player-${match.id}`} className="eyebrow block">
+                  Evidentiraj otkazivanje
+                </label>
+                <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                  <select
+                    id={`cancellation-player-${match.id}`}
+                    value={cancellationPlayerId}
+                    onChange={(event) => setCancellationPlayerId(event.target.value)}
+                    className="field-input flex-1"
+                  >
+                    <option value="">Odaberi igrača…</option>
+                    {cancellationCandidates.map((player) => (
+                      <option key={player.id} value={player.id}>
+                        {rsvpStatusByPlayer.get(player.id) === 'out' ? 'OUT · ' : ''}{player.name} ({player.cancellations})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleRecordCancellation}
+                    disabled={!cancellationPlayerId || recordingCancellation}
+                    className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <UserMinus className="w-4 h-4" />
+                    {recordingCancellation ? 'Saving…' : 'Otkazao +1'}
+                  </button>
+                </div>
+                <p className="text-xs text-[#8e8e93] mt-2">OUT igrači su prikazani prvi. Ukupan broj se može ispraviti kroz Edit Player.</p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* reminder */}
+        {isAdmin && !isCompleted && (
+          <section className="rounded-[1.5rem] border border-[rgba(48,209,88,0.2)] bg-[radial-gradient(110%_100%_at_0%_0%,#0f2a18_0%,#0d0d0f_70%)] p-5 sm:p-6">
+            <button
+              type="button"
+              onClick={() => setShowReminderDetails((current) => !current)}
+              aria-expanded={showReminderDetails}
+              className="w-full flex items-center justify-between gap-4 text-left"
+            >
+              <div className="min-w-0">
+                <p className="eyebrow !text-[var(--brand)] flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" />
+                  Personal reminder
+                </p>
+                <p className="text-lg font-bold tracking-tight mt-1.5">
+                  {totalReminderRecipients} players ready · <span className="tabular">{countdownLabel}</span>
+                </p>
+                <p className="text-sm text-[#a1a1a6] mt-0.5">Each player gets kickoff time, team, teammates and opponents.</p>
+              </div>
+              <ChevronDown className={`w-5 h-5 shrink-0 text-[#a1a1a6] transition-transform duration-200 ${showReminderDetails ? 'rotate-180' : ''}`} />
+            </button>
+
+            <AnimatePresence initial={false}>
+              {showReminderDetails && (
+                <motion.div
+                  key="reminder-details"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  className="overflow-hidden"
+                >
+                  <div className="pt-5 space-y-4">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-2xl bg-black/30 px-4 py-3">
+                        <p className="eyebrow !text-[11px]">Kickoff</p>
+                        <p className="text-lg font-bold mt-1 tabular">{countdownLabel}</p>
+                        {kickoffAt && <p className="text-xs text-[#8e8e93] mt-0.5">{format(kickoffAt, 'EEE, d MMM · HH:mm')}</p>}
+                      </div>
+                      <div className="rounded-2xl bg-black/30 px-4 py-3">
+                        <p className="eyebrow !text-[11px]">Recipients</p>
+                        <p className="text-lg font-bold mt-1 tabular">{totalReminderRecipients} players</p>
+                        <p className="text-xs text-[#8e8e93] mt-0.5 tabular">
+                          A {reminderTeamAPlayers.length} · B {reminderTeamBPlayers.length}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <ReminderTeamPanel title={match.teamA.name} variant="a" players={reminderTeamAPlayers} />
+                      <ReminderTeamPanel title={match.teamB.name} variant="b" players={reminderTeamBPlayers} />
+                    </div>
+                    <p className="text-xs text-[#8e8e93]">
+                      Automatic reminders go out in the last hour before kickoff. This is the manual override: only assigned, active players who aren't RSVP-out.
+                    </p>
+                    <button
+                      onClick={handleSendReminder}
+                      disabled={sendingReminder}
+                      className="btn-primary w-full inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      <Mail className="w-4 h-4" />
+                      {sendingReminder ? 'Sending…' : 'Send reminder now'}
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        )}
+
+        {/* post-game photo */}
+        {isCompleted && (
+          <section className="bento !p-5 sm:!p-6">
+            <p className="eyebrow flex items-center gap-1.5 mb-4">
+              <Camera className="w-3.5 h-3.5" />
+              Post game pic
+            </p>
+            <PostGamePhoto
+              src={resolvePostGamePhotoPath(match)}
+              alt={`Post game photo from ${format(match.date, 'MMMM dd, yyyy')}`}
+            />
+            {isAdmin && (
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <input
+                  ref={postGameFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void handlePostGameImageUpload(file);
+                    event.target.value = '';
+                  }}
+                />
+                <p className="text-xs text-[#8e8e93]">JPG, PNG or WebP up to 10MB.</p>
+                <div className="flex gap-2">
+                  {match.postGameImage && (
+                    <button
+                      type="button"
+                      onClick={handlePostGameImageRemove}
+                      disabled={uploadingPostGameImage}
+                      className="btn-secondary !text-[var(--accent-rose)] inline-flex min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <X className="h-4 w-4" />
+                      Remove
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => postGameFileInputRef.current?.click()}
+                    disabled={uploadingPostGameImage}
+                    className="btn-secondary inline-flex min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Upload className="h-4 w-4" />
+                    {uploadingPostGameImage ? 'Uploading…' : match.postGameImage ? 'Replace photo' : 'Upload photo'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* awards */}
+        <section className="bento !p-5 sm:!p-6">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <p className="eyebrow">Weekly awards</p>
+              <p className="text-sm text-[#a1a1a6] mt-1.5">
+                {isCompleted ? 'Assigned automatically from the result.' : 'Awarded automatically when the result is recorded.'}
+              </p>
+            </div>
+            {isAdmin && match.status === 'scheduled' && (
+              <button onClick={() => setView('awards')} className="btn-secondary inline-flex shrink-0 items-center gap-2">
+                <Pencil className="w-4 h-4" />
+                Edit
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+            {awardLabels.map(([key, fallbackLabel, Icon]) => {
+              const awardWinner = awards[key].winnerId ? players.find((player) => player.id === awards[key].winnerId) : null;
+              return (
+                <div key={key} className="rounded-2xl bg-[#1c1c1e] p-4 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Icon className={`w-4 h-4 shrink-0 ${awardWinner ? 'text-[#ffd60a]' : 'text-[#8e8e93]'}`} />
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8e8e93] truncate">{fallbackLabel}</p>
+                  </div>
+                  <p className="font-bold mt-2.5 truncate">{awards[key].title}</p>
+                  <p className={`text-sm mt-0.5 truncate ${awardWinner ? 'text-[#f5f5f7]' : 'text-[#8e8e93]'}`}>
+                    {awardWinner ? awardWinner.name : isCompleted ? 'No winner' : 'Waiting for result'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {match.notes && (
+          <section className="bento !p-5 sm:!p-6">
+            <p className="eyebrow">Notes</p>
+            <p className="text-sm text-[#d1d1d6] mt-2 whitespace-pre-line">{match.notes}</p>
+          </section>
         )}
       </div>
     </ModalShell>
   );
 }
 
-function MetaCell({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string }) {
+function PlayerAvatar({ player, size = 'md' }: { player?: Player | null; size?: 'sm' | 'md' }) {
+  const name = player?.name ?? '?';
   return (
-    <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5">
-      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-1">
-        <Icon className="w-3 h-3" />
-        {label}
-      </div>
-      <p className="font-medium text-sm truncate">{value}</p>
-    </div>
+    <span
+      className={`${size === 'sm' ? 'w-7 h-7 text-[11px]' : 'w-9 h-9 text-sm'} shrink-0 rounded-full bg-[#2c2c2e] overflow-hidden flex items-center justify-center font-bold`}
+      aria-hidden="true"
+    >
+      {player?.avatar ? <img src={player.avatar} alt="" className="w-full h-full object-cover" /> : name.charAt(0).toUpperCase()}
+    </span>
   );
 }
 
-function SquadPanel({ title, variant, players }: { title: string; variant: 'a' | 'b'; players: { id: string; name: string }[] }) {
+function SquadColumn({
+  title,
+  variant,
+  players,
+  mvpId,
+}: {
+  title: string;
+  variant: 'a' | 'b';
+  players: Player[];
+  mvpId?: string;
+}) {
   return (
-    <div className={`team-panel ${variant}`}>
-      <div className="team-panel-title">
-        <span className="name">{title}</span>
-        <span className="count">{players.length}</span>
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-white/[0.06]">
+        <p className="font-bold truncate" style={{ color: variant === 'a' ? 'var(--team-a)' : 'var(--team-b)' }}>
+          {title}
+        </p>
+        <span className="text-xs text-[#8e8e93] tabular">{players.length}</span>
       </div>
-      <div className="space-y-1.5">
+      <ul className="mt-1">
         {players.map((p) => (
-          <div key={p.id} className="text-sm py-1.5 px-2 rounded-md bg-white/[0.02]">{p.name}</div>
+          <li key={p.id} className="flex items-center gap-2.5 py-2">
+            <PlayerAvatar player={p} size="sm" />
+            <span className="text-sm truncate flex-1">{p.name}</span>
+            {mvpId === p.id && <Award className="w-3.5 h-3.5 shrink-0 text-[#ffd60a]" aria-label="MVP" />}
+          </li>
         ))}
-        {players.length === 0 && (
-          <p className="text-sm text-gray-500 italic">No players assigned</p>
-        )}
-      </div>
+        {players.length === 0 && <li className="text-sm text-[#8e8e93] py-2">No players assigned</li>}
+      </ul>
     </div>
   );
 }
 
-function GoalEventCard({
+function GoalEventRow({
   scorer,
   assister,
   team,
   ownGoal,
   minute,
+  runningScore,
   canDelete,
   onDelete,
 }: {
@@ -1872,108 +2000,34 @@ function GoalEventCard({
   team: 'A' | 'B';
   ownGoal?: boolean;
   minute?: number;
+  runningScore: string;
   canDelete: boolean;
   onDelete: () => void;
 }) {
-  const variant = team === 'A' ? 'a' : 'b';
-  const teamLabel = `Team ${team}`;
-  const ownGoalByTeam = team === 'A' ? 'B' : 'A';
+  const color = team === 'A' ? 'var(--team-a)' : 'var(--team-b)';
+  const name = ownGoal ? `Own goal · Team ${team === 'A' ? 'B' : 'A'}` : scorer?.name ?? 'Unknown scorer';
+  const detail = ownGoal ? `Credited to Team ${team}` : assister ? `Assist · ${assister.name}` : 'Solo finish';
 
   return (
-    <div className={`goal-event-card ${variant}`}>
-      <div className="goal-event-card__glow" />
-      <div className="goal-event-card__topline">
-        <div className="goal-event-card__meta">
-          <span className={`btn-pill ${team === 'A' ? 'team-a' : 'team-b'} pointer-events-none`}>{teamLabel}</span>
-          <span className="goal-event-card__type">
-            {ownGoal ? 'Own goal' : assister ? 'Linked play' : 'Solo finish'}
-          </span>
-        </div>
-        <div className="goal-event-card__actions">
-          <span className="goal-event-card__minute">{minute !== undefined ? `${minute}'` : 'FT'}</span>
-          {canDelete && (
-            <button
-              onClick={onDelete}
-              className="btn-danger-soft"
-              title="Delete goal"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+    <div className="flex items-center gap-3 py-3 border-t border-white/[0.06] first:border-t-0">
+      <span className="w-11 shrink-0 text-center tabular leading-tight">
+        <span className="block text-sm font-bold">{runningScore}</span>
+        {minute !== undefined && <span className="block text-[11px] text-[#8e8e93]">{minute}'</span>}
+      </span>
+      <span className="w-1 self-stretch rounded-full shrink-0" style={{ background: color }} aria-hidden="true" />
+      {ownGoal ? <PlayerAvatar /> : <PlayerAvatar player={scorer} />}
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold truncate">{name}</p>
+        <p className="text-xs text-[#8e8e93] truncate">{detail}</p>
       </div>
-
-      {ownGoal ? (
-        <div className="goal-solo">
-          <EventPlayerChip
-            label="Own goal"
-            fallbackName={`Team ${ownGoalByTeam}`}
-            emphasis="finish"
-          />
-          <div className="goal-solo__note">Credited to Team {team}</div>
-        </div>
-      ) : assister ? (
-        <div className="goal-link">
-          <EventPlayerChip
-            label="Assist"
-            player={assister}
-            emphasis="support"
-          />
-          <div className="goal-link__connector" aria-hidden="true">
-            <div className="goal-link__line" />
-            <Sparkles className="goal-link__icon" />
-            <div className="goal-link__line" />
-          </div>
-          <EventPlayerChip
-            label="Goal"
-            player={scorer}
-            emphasis="finish"
-          />
-        </div>
-      ) : (
-        <div className="goal-solo">
-          <EventPlayerChip
-            label="Goal"
-            player={scorer}
-            emphasis="finish"
-          />
-          <div className="goal-solo__note">Unassisted finish</div>
-        </div>
+      <span className="text-xs font-bold shrink-0" style={{ color }}>
+        {team}
+      </span>
+      {canDelete && (
+        <button onClick={onDelete} className="btn-danger-soft shrink-0" title="Delete goal" aria-label="Delete goal">
+          <Trash2 className="w-4 h-4" />
+        </button>
       )}
-    </div>
-  );
-}
-
-function EventPlayerChip({
-  label,
-  player,
-  fallbackName,
-  emphasis,
-}: {
-  label: string;
-  player?: Player | null;
-  fallbackName?: string;
-  emphasis: 'support' | 'finish';
-}) {
-  const name =
-    player?.name
-    ?? fallbackName
-    ?? (label === 'Assist' ? 'Unknown assister' : 'Unknown scorer');
-  const initial = name.charAt(0).toUpperCase();
-
-  return (
-    <div className={`event-player-chip ${emphasis}`}>
-      <div className="event-player-chip__avatar" aria-hidden="true">
-        {player?.avatar ? (
-          <img src={player.avatar} alt={name} className="h-full w-full object-cover" />
-        ) : (
-          <span>{initial}</span>
-        )}
-      </div>
-      <div className="min-w-0">
-        <p className="event-player-chip__label">{label}</p>
-        <p className="event-player-chip__name">{name}</p>
-      </div>
     </div>
   );
 }
@@ -1987,26 +2041,20 @@ function ReminderTeamPanel({
   variant: 'a' | 'b';
   players: { id: string; name: string }[];
 }) {
+  const color = variant === 'a' ? 'var(--team-a)' : 'var(--team-b)';
   return (
-    <div className={`rounded-2xl border p-4 ${variant === 'a' ? 'border-sky-400/20 bg-sky-500/10' : 'border-rose-400/20 bg-rose-500/10'}`}>
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <div>
-          <p className="text-sm font-semibold text-white">{title}</p>
-          <p className="text-xs text-white/55">{players.length} assigned</p>
-        </div>
-        <span className={`btn-pill ${variant === 'a' ? 'team-a' : 'team-b'} pointer-events-none`}>
-          Team {variant.toUpperCase()}
-        </span>
+    <div className="rounded-2xl bg-black/30 p-4">
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <p className="text-sm font-bold" style={{ color }}>{title}</p>
+        <p className="text-xs text-[#8e8e93] tabular">{players.length} assigned</p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {players.map((player) => (
-          <div key={player.id} className="rounded-full border border-white/10 bg-black/20 px-3 py-2 text-sm text-white/90">
+          <span key={player.id} className="rounded-full bg-white/[0.06] px-3 py-1.5 text-sm">
             {player.name}
-          </div>
+          </span>
         ))}
-        {players.length === 0 && (
-          <p className="text-sm text-white/55 italic">No players assigned yet.</p>
-        )}
+        {players.length === 0 && <p className="text-sm text-[#8e8e93]">No players assigned yet.</p>}
       </div>
     </div>
   );
@@ -2017,35 +2065,31 @@ function RsvpCountPill({ label, value, accent, players }: { label: string; value
   const overflowCount = players.length - visiblePlayers.length;
 
   return (
-    <div className="rounded-lg border border-white/5 bg-black/20 p-3 text-center min-h-[112px] flex flex-col justify-between">
-      <p className="text-xs uppercase tracking-wider text-gray-500 mb-1">{label}</p>
-      <p className={`text-xl font-bold ${accent}`}>{value}</p>
-      <div className="mt-3 flex items-center justify-center min-h-8">
+    <div className="rounded-2xl bg-[#1c1c1e] p-3 sm:p-4 flex flex-col">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8e8e93]">{label}</p>
+      <p className="tabular text-3xl font-extrabold tracking-tight mt-1" style={{ color: value > 0 ? accent : '#3a3a3c' }}>
+        {value}
+      </p>
+      <div className="mt-3 flex items-center min-h-7">
         {visiblePlayers.length > 0 ? (
-          <div className="flex items-center justify-center">
+          <>
             {visiblePlayers.map((player, index) => (
-              <div
+              <span
                 key={player.id}
-                className={`relative h-8 w-8 overflow-hidden rounded-full border border-[#111827] bg-white/10 ${index > 0 ? '-ml-2.5' : ''}`}
+                className={`relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1c1c1e] bg-[#2c2c2e] flex items-center justify-center text-[10px] font-bold ${index > 0 ? '-ml-2' : ''}`}
                 title={player.name}
               >
-                {player.avatar ? (
-                  <img src={player.avatar} alt={player.name} className="h-full w-full object-cover" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-[11px] font-bold text-white/80">
-                    {player.name.charAt(0).toUpperCase()}
-                  </div>
-                )}
-              </div>
+                {player.avatar ? <img src={player.avatar} alt={player.name} className="h-full w-full object-cover" /> : player.name.charAt(0).toUpperCase()}
+              </span>
             ))}
             {overflowCount > 0 && (
-              <div className="-ml-2.5 flex h-8 w-8 items-center justify-center rounded-full border border-[#111827] bg-white/10 text-[11px] font-semibold text-white/80">
+              <span className="-ml-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#1c1c1e] bg-[#3a3a3c] text-[10px] font-semibold">
                 +{overflowCount}
-              </div>
+              </span>
             )}
-          </div>
+          </>
         ) : (
-          <p className="text-xs text-gray-600">No replies</p>
+          <p className="text-xs text-[#8e8e93]">No replies</p>
         )}
       </div>
     </div>
@@ -2232,8 +2276,8 @@ function QuickGoalModal({ match, onClose, onBack }: QuickGoalModalProps) {
         className={`rounded-2xl border px-3 py-3 text-left transition ${
           isSelected
             ? team === 'A'
-              ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100'
-              : 'border-rose-400/50 bg-rose-500/15 text-rose-100'
+              ? 'border-white/40 bg-white/10 text-white'
+              : 'border-[#0a84ff]/50 bg-[#0a84ff]/15 text-[#cfe5ff]'
             : 'border-white/10 bg-white/[0.03] text-gray-200 hover:bg-white/[0.06]'
         } ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
       >
@@ -2277,7 +2321,7 @@ function QuickGoalModal({ match, onClose, onBack }: QuickGoalModalProps) {
             onClick={() => handleTeamChange('A')}
             className={`rounded-2xl border px-4 py-4 text-left transition ${
               team === 'A'
-                ? 'border-emerald-400/50 bg-emerald-500/15'
+                ? 'border-white/40 bg-white/10'
                 : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
             }`}
           >
@@ -2290,7 +2334,7 @@ function QuickGoalModal({ match, onClose, onBack }: QuickGoalModalProps) {
             onClick={() => handleTeamChange('B')}
             className={`rounded-2xl border px-4 py-4 text-left transition ${
               team === 'B'
-                ? 'border-rose-400/50 bg-rose-500/15'
+                ? 'border-[#0a84ff]/50 bg-[#0a84ff]/15'
                 : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
             }`}
           >

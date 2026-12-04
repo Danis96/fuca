@@ -105,7 +105,7 @@ function AppContent() {
 
     switch (currentPage) {
       case 'dashboard':
-        return <DashboardHome />;
+        return <DashboardHome onNavigate={setCurrentPage} onOpenRsvp={setRsvpMatchId} />;
       case 'players':
         return <PlayersScreen onSelectPlayer={(id) => { setSelectedPlayerSeasonId(null); setSelectedPlayerId(id); }} />;
       case 'matches':
@@ -115,7 +115,7 @@ function AppContent() {
       case 'seasons':
         return <SeasonsScreen onSelectPlayer={(id, seasonId) => { setSelectedPlayerSeasonId(seasonId); setSelectedPlayerId(id); }} />;
       default:
-        return <DashboardHome />;
+        return <DashboardHome onNavigate={setCurrentPage} onOpenRsvp={setRsvpMatchId} />;
     }
   };
 

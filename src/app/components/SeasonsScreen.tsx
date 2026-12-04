@@ -1,23 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import {
-  Award,
-  Calendar,
-  CalendarDays,
-  Check,
-  ChevronRight,
-  Crown,
-  Medal,
-  MapPin,
-  Plus,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  Trophy,
-  Upload,
-  Users,
-  X,
-} from 'lucide-react';
+import { Calendar, CalendarDays, Check, Medal, MapPin, Plus, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { useData } from '../../contexts/DataContext';
@@ -97,250 +80,206 @@ export function SeasonsScreen({ onSelectPlayer }: SeasonsScreenProps) {
     .map((id) => seasonPlayers.find((player) => player.id === id))
     .filter((player): player is Player => Boolean(player));
 
-  return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex items-end justify-between gap-4 flex-wrap mb-8">
-        <div>
-          <div className="pill mb-3">
-            <Trophy className="w-3 h-3" />
-            Hall of seasons
-          </div>
-          <h1 className="text-4xl font-bold tracking-tight mb-1">Seasons</h1>
-          <p className="text-gray-500">Final tables, season awards and a fresh start every year.</p>
-        </div>
-        {isAdmin && (
-          <motion.button
-            type="button"
-            onClick={() => setShowStartModal(true)}
-            className="btn-primary px-5 py-3 inline-flex items-center gap-2"
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
-          >
-            <Plus className="w-4 h-4" />
-            Start New Season
-          </motion.button>
-        )}
-      </div>
+  const hero = playerOfSeason ?? currentLeader;
+  const isLive = selectedSeason.status === 'active';
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] gap-6">
-        <aside className="space-y-3">
+  return (
+    <div className="px-4 sm:px-6 pt-6 lg:pt-10 max-w-6xl mx-auto">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="px-1">
+          <p className="eyebrow">Season archive</p>
+          <h1 className="page-title mt-2">Seasons</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {seasons.map((season) => {
             const selected = season.id === selectedSeason.id;
-            const matchCount = allMatches.filter(
-              (match) => match.seasonId === season.id && match.status === 'completed'
-            ).length;
             return (
-              <motion.button
+              <button
                 type="button"
                 key={season.id}
                 onClick={() => setSelectedSeasonId(season.id)}
-                whileHover={{ x: 3 }}
-                className={`w-full rounded-2xl border p-4 text-left transition-colors ${
+                aria-pressed={selected}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm transition-colors ${
                   selected
-                    ? 'border-emerald-400/35 bg-emerald-400/10'
-                    : 'border-white/8 bg-white/[0.025] hover:border-white/15'
+                    ? 'bg-[#f5f5f7] text-black font-semibold'
+                    : 'bg-[var(--surface-2)] text-[var(--foreground)] hover:bg-[var(--surface-3)]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-[0.22em] text-gray-500">Season</p>
-                    <p className="text-xl font-bold mt-1">{season.name}</p>
-                  </div>
-                  <ChevronRight className={`w-5 h-5 ${selected ? 'text-emerald-300' : 'text-gray-600'}`} />
-                </div>
-                <div className="flex items-center justify-between mt-4 text-xs">
-                  <span className={season.status === 'active' ? 'text-emerald-300' : 'text-gray-500'}>
-                    {season.status === 'active' ? '● Active' : 'Completed'}
-                  </span>
-                  <span className="text-gray-500">{matchCount} matches</span>
-                </div>
-              </motion.button>
+                {season.status === 'active' && <span className="w-2 h-2 rounded-full bg-[var(--brand)]" />}
+                {season.name}
+                {season.status === 'active' ? ' · Live' : ''}
+              </button>
             );
           })}
-        </aside>
+          {isAdmin && (
+            <button type="button" onClick={() => setShowStartModal(true)} className="btn-primary !py-2.5 !px-5">
+              <Plus className="w-4 h-4" strokeWidth={2.25} />
+              New season
+            </button>
+          )}
+        </div>
+      </header>
 
-        <section className="space-y-6 min-w-0">
-          <div className="panel p-6 overflow-hidden relative">
-            <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_45%)]" />
-            <div className="relative flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <span className={`pill ${selectedSeason.status === 'active' ? '' : 'opacity-70'}`}>
-                    {selectedSeason.status === 'active' ? 'Live season' : 'Season archive'}
-                  </span>
-                </div>
-                <h2 className="text-3xl font-black">Sezona {selectedSeason.name}</h2>
-                <p className="text-gray-500 mt-1">
-                  {selectedSeason.status === 'active'
-                    ? 'Standings update automatically after every completed match.'
-                    : 'Final record from the completed season.'}
-                </p>
+      <motion.section
+        key={selectedSeason.id}
+        className="relative overflow-hidden mt-8 rounded-[2.25rem] border border-white/[0.08] p-7 sm:p-12 flex flex-wrap items-center gap-8 lg:gap-10"
+        style={{
+          background: isLive
+            ? 'radial-gradient(100% 120% at 100% 0%, #0f2a18 0%, #050806 45%, #000 100%)'
+            : 'radial-gradient(100% 120% at 100% 0%, #3a2d05 0%, #120e02 45%, #000 100%)',
+        }}
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <div className="flex-1 basis-[380px] min-w-0">
+          <p className="eyebrow" style={{ color: isLive ? 'var(--brand)' : '#ffd60a' }}>
+            {isLive ? 'Live season' : 'Completed · Full time'}
+          </p>
+          <h2 className="text-5xl sm:text-7xl lg:text-[80px] font-extrabold tracking-[-0.05em] leading-none mt-3">
+            Sezona {selectedSeason.name}
+          </h2>
+          <p className="text-[#a1a1a6] mt-3">
+            {isLive
+              ? 'Standings update automatically after every completed match.'
+              : 'Final record from the completed season.'}
+          </p>
+          <div className="tabular flex flex-wrap gap-8 sm:gap-10 mt-8">
+            <button type="button" onClick={() => setShowSeasonMatches(true)} className="text-left group" title="View all matches and results">
+              <div className="text-4xl font-extrabold tracking-[-0.03em] group-hover:text-[var(--brand)] transition-colors">
+                {seasonMatches.length}
               </div>
-              <div>
-                <div className="grid grid-cols-3 gap-3">
-                  <SeasonStat
-                    icon={CalendarDays}
-                    value={seasonMatches.length}
-                    label="Matches"
-                    onClick={() => setShowSeasonMatches(true)}
-                  />
-                  <SeasonStat icon={Target} value={seasonGoals.length} label="Goals" />
-                  <SeasonStat icon={Users} value={standings.length} label="Players" />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowSeasonMatches(true)}
-                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-400/10"
-                >
-                  View all matches & results
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <div className="text-[13px] text-[#a1a1a6]">Matches ›</div>
+            </button>
+            <div>
+              <div className="text-4xl font-extrabold tracking-[-0.03em]">{standings.length}</div>
+              <div className="text-[13px] text-[#a1a1a6]">Players</div>
+            </div>
+            <div>
+              <div className="text-4xl font-extrabold tracking-[-0.03em]">{seasonGoals.length}</div>
+              <div className="text-[13px] text-[#a1a1a6]">Goals</div>
             </div>
           </div>
+        </div>
 
-          <SeasonPodiumPhoto
-            season={selectedSeason}
-            isAdmin={isAdmin}
-            onUpdate={updateSeasonPodiumImage}
-          />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="panel p-5">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-400/15 text-amber-300 flex items-center justify-center">
-                    <Crown className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="font-bold">Player of the Season</p>
-                    <p className="text-xs text-gray-500">
-                      {playerOfSeason ? 'Official selection' : 'Current points leader'}
-                    </p>
-                  </div>
-                </div>
-                {isAdmin && standings.length > 0 && (
-                  <PlayerOfSeasonSelect
-                    players={standings}
-                    value={selectedSeason.awards.playerOfTheSeasonId ?? ''}
-                    onChange={async (playerId) => {
-                      try {
-                        await updateSeasonAwards(selectedSeason.id, {
-                          ...selectedSeason.awards,
-                          playerOfTheSeasonId: playerId || undefined,
-                        });
-                        toast.success('Player of the Season updated.');
-                      } catch (error) {
-                        console.error(error);
-                        toast.error('Could not update the season award.');
-                      }
-                    }}
-                  />
-                )}
+        <div
+          className="w-full sm:w-[300px] shrink-0 rounded-[1.75rem] p-7 text-center bg-white/[0.05] border"
+          style={{ borderColor: playerOfSeason ? 'rgba(255,214,10,0.25)' : 'rgba(255,255,255,0.08)' }}
+        >
+          <p className="eyebrow" style={{ color: playerOfSeason ? '#ffd60a' : undefined }}>
+            {playerOfSeason ? 'Player of the Season' : 'Current points leader'}
+          </p>
+          {hero ? (
+            <button type="button" onClick={() => onSelectPlayer?.(hero.id, selectedSeason.id)} className="block w-full mt-4">
+              <div
+                className="w-28 h-28 mx-auto rounded-full bg-[#2c2c2e] overflow-hidden flex items-center justify-center text-4xl font-extrabold"
+                style={{ boxShadow: playerOfSeason ? '0 0 0 4px rgba(255,214,10,0.5)' : '0 0 0 4px rgba(255,255,255,0.1)' }}
+              >
+                {hero.avatar ? <img src={hero.avatar} alt="" className="w-full h-full object-cover" /> : hero.name.charAt(0).toUpperCase()}
               </div>
-              <FeaturedPlayer
-                player={playerOfSeason ?? currentLeader}
-                label={playerOfSeason ? 'Season MVP' : 'Leader'}
-                onClick={(id) => onSelectPlayer?.(id, selectedSeason.id)}
+              <p className="text-[28px] font-extrabold tracking-[-0.03em] mt-4 truncate">{hero.name}</p>
+              <p className="tabular text-sm text-[#a1a1a6]">
+                {getTotalPoints(hero)} pts · {playerOfSeason ? 'Official selection' : 'Leader'}
+              </p>
+            </button>
+          ) : (
+            <p className="text-sm text-[#a1a1a6] mt-4">No player data yet.</p>
+          )}
+          {isAdmin && standings.length > 0 && (
+            <div className="mt-4">
+              <PlayerOfSeasonSelect
+                players={standings}
+                value={selectedSeason.awards.playerOfTheSeasonId ?? ''}
+                onChange={async (playerId) => {
+                  try {
+                    await updateSeasonAwards(selectedSeason.id, {
+                      ...selectedSeason.awards,
+                      playerOfTheSeasonId: playerId || undefined,
+                    });
+                    toast.success('Player of the Season updated.');
+                  } catch (error) {
+                    console.error(error);
+                    toast.error('Could not update the season award.');
+                  }
+                }}
               />
             </div>
+          )}
+        </div>
+      </motion.section>
 
-            <div className="panel p-5">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-violet-400/15 text-violet-300 flex items-center justify-center">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="font-bold">Team of the Season</p>
-                    <p className="text-xs text-gray-500">{teamOfSeason.length} selected players</p>
-                  </div>
-                </div>
-                {isAdmin && standings.length > 0 && (
-                  <TeamOfSeasonEditor
-                    players={standings}
-                    selectedIds={selectedSeason.awards.teamOfTheSeasonPlayerIds}
-                    onSave={async (ids) => {
-                      try {
-                        await updateSeasonAwards(selectedSeason.id, {
-                          ...selectedSeason.awards,
-                          teamOfTheSeasonPlayerIds: ids,
-                        });
-                        toast.success('Team of the Season saved.');
-                      } catch (error) {
-                        console.error(error);
-                        toast.error('Could not save Team of the Season.');
-                      }
-                    }}
-                  />
-                )}
-              </div>
-              {teamOfSeason.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {teamOfSeason.map((player) => (
-                    <button
-                      type="button"
-                      key={player.id}
-                      onClick={() => onSelectPlayer?.(player.id, selectedSeason.id)}
-                      className="inline-flex items-center gap-2 rounded-full border border-violet-300/15 bg-violet-400/10 px-3 py-2 text-sm hover:border-violet-300/30"
-                    >
-                      <PlayerAvatar player={player} size="sm" />
-                      {player.name}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-gray-500">
-                  {isAdmin ? 'Choose the players who made the season’s best squad.' : 'Team not selected yet.'}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="panel overflow-hidden">
-            <div className="flex items-center justify-between gap-3 p-5 border-b border-white/8">
-              <div>
-                <h2 className="text-xl font-bold">
-                  {selectedSeason.status === 'active' ? 'Live standings' : 'Final standings'}
-                </h2>
-                <p className="text-sm text-gray-500">Points include a −1 penalty for every cancellation; ties use goals, assists and wins.</p>
-              </div>
-              <Award className="w-5 h-5 text-emerald-300" />
-            </div>
-            {standings.length > 0 ? (
-              <div className="divide-y divide-white/5">
-                {standings.map((player, index) => (
-                  <button
-                    type="button"
-                    key={player.id}
-                    onClick={() => onSelectPlayer?.(player.id, selectedSeason.id)}
-                    className="w-full grid grid-cols-[40px_minmax(130px,1fr)_56px] sm:grid-cols-[48px_minmax(150px,1fr)_repeat(6,minmax(44px,68px))] items-center gap-2 px-4 sm:px-5 py-4 text-left hover:bg-white/[0.025] transition-colors"
-                  >
-                    <Rank rank={index + 1} />
-                    <div className="flex items-center gap-3 min-w-0">
-                      <PlayerAvatar player={player} />
-                      <div className="min-w-0">
-                        <p className="font-semibold truncate">{player.name}</p>
-                        <p className="text-xs text-gray-500 truncate">{player.position || 'Player'}</p>
-                      </div>
-                    </div>
-                    <StandingValue label="PTS" value={getTotalPoints(player)} accent />
-                    <div className="hidden sm:block"><StandingValue label="G" value={player.totalGoals} /></div>
-                    <div className="hidden sm:block"><StandingValue label="A" value={player.totalAssists} /></div>
-                    <div className="hidden sm:block"><StandingValue label="MP" value={player.matchesPlayed} /></div>
-                    <div className="hidden sm:block"><StandingValue label="W" value={player.wins} /></div>
-                    <div className="hidden sm:block"><StandingValue label="OTK" value={player.cancellations} /></div>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="py-14 text-center">
-                <Sparkles className="w-8 h-8 text-gray-600 mx-auto mb-3" />
-                <p className="text-gray-500">No completed matches in this season yet.</p>
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 mt-4 lg:mt-5">
+        <article className="bento">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="eyebrow">Team of the Season</p>
+            {isAdmin && standings.length > 0 && (
+              <TeamOfSeasonEditor
+                players={standings}
+                selectedIds={selectedSeason.awards.teamOfTheSeasonPlayerIds}
+                onSave={async (ids) => {
+                  try {
+                    await updateSeasonAwards(selectedSeason.id, {
+                      ...selectedSeason.awards,
+                      teamOfTheSeasonPlayerIds: ids,
+                    });
+                    toast.success('Team of the Season saved.');
+                  } catch (error) {
+                    console.error(error);
+                    toast.error('Could not save Team of the Season.');
+                  }
+                }}
+              />
             )}
           </div>
-        </section>
+          {teamOfSeason.length > 0 ? (
+            <TeamPitch
+              players={teamOfSeason}
+              onSelect={(id) => onSelectPlayer?.(id, selectedSeason.id)}
+            />
+          ) : (
+            <div className="mt-4 rounded-2xl bg-[var(--surface-2)] px-4 py-10 text-center text-sm text-[#a1a1a6]">
+              {isAdmin ? 'Choose the players who made the season’s best squad.' : 'Team not selected yet.'}
+            </div>
+          )}
+        </article>
+
+        <article className="bento !px-0 !pb-2">
+          <div className="px-7">
+            <p className="eyebrow">{isLive ? 'Live standings' : 'Final standings'}</p>
+            <p className="text-[13px] text-[#a1a1a6] mt-1">−1 per Otkazao · ties: goals, assists, wins</p>
+          </div>
+          {standings.length > 0 ? (
+            <ol className="tabular mt-3 text-[15px]">
+              {standings.map((player, index) => (
+                <li key={player.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPlayer?.(player.id, selectedSeason.id)}
+                    className="w-full flex items-center gap-3 px-7 py-3 border-t border-white/[0.06] hover:bg-white/[0.03] text-left"
+                  >
+                    <span className="w-6 font-bold" style={{ color: ['#ffd60a', '#d1d1d6', '#ff9f0a'][index] ?? '#a1a1a6' }}>
+                      {index + 1}
+                    </span>
+                    <PlayerAvatar player={player} />
+                    <span className="flex-1 min-w-0 font-semibold truncate">{player.name}</span>
+                    <span className="hidden sm:inline w-12 text-right text-[#a1a1a6]">{player.totalGoals} G</span>
+                    <span className="hidden sm:inline w-12 text-right text-[#a1a1a6]">{player.totalAssists} A</span>
+                    <span className={`hidden sm:inline w-16 text-right ${player.cancellations > 0 ? 'text-[#ff9f0a]' : 'text-[#a1a1a6]'}`}>
+                      {player.cancellations} OTK
+                    </span>
+                    <span className="w-10 text-right font-extrabold">{getTotalPoints(player)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="px-7 py-10 text-center text-[#a1a1a6]">No completed matches in this season yet.</p>
+          )}
+        </article>
+      </div>
+
+      <div className="mt-4 lg:mt-5">
+        <SeasonPodiumPhoto season={selectedSeason} isAdmin={isAdmin} onUpdate={updateSeasonPodiumImage} />
       </div>
 
       <AnimatePresence>
@@ -371,22 +310,49 @@ export function SeasonsScreen({ onSelectPlayer }: SeasonsScreenProps) {
   );
 }
 
-function SeasonStat({ icon: Icon, value, label, onClick }: { icon: typeof Trophy; value: number; label: string; onClick?: () => void }) {
-  const className = `rounded-xl border border-white/8 bg-black/15 px-3 py-2 text-center min-w-[72px] ${
-    onClick ? 'cursor-pointer transition-colors hover:border-emerald-300/35 hover:bg-emerald-400/10' : ''
-  }`;
-  const content = (
-    <>
-      <Icon className="w-4 h-4 text-emerald-300 mx-auto mb-1" />
-      <p className="text-lg font-bold leading-none">{value}</p>
-      <p className="text-[10px] uppercase tracking-wider text-gray-500 mt-1">{label}</p>
-    </>
+const pitchRows: Record<string, number> = { Forward: 16, Midfielder: 40, Defender: 64, Goalkeeper: 86 };
+
+function TeamPitch({ players, onSelect }: { players: Player[]; onSelect: (id: string) => void }) {
+  const rows = new Map<number, Player[]>();
+  for (const player of players) {
+    const y = pitchRows[player.position ?? ''] ?? 40;
+    rows.set(y, [...(rows.get(y) ?? []), player]);
+  }
+  return (
+    <div
+      className="relative mt-4 h-[380px] rounded-2xl overflow-hidden"
+      style={{ background: 'linear-gradient(180deg, #0c2414 0%, #08180d 100%)' }}
+    >
+      <svg aria-hidden="true" viewBox="0 0 400 380" preserveAspectRatio="none" className="absolute inset-0 w-full h-full opacity-[0.18]">
+        <g fill="none" stroke="#fff" strokeWidth="1.5">
+          <rect x="12" y="12" width="376" height="356" />
+          <line x1="12" y1="190" x2="388" y2="190" />
+          <circle cx="200" cy="190" r="44" />
+          <rect x="120" y="300" width="160" height="68" />
+          <rect x="120" y="12" width="160" height="68" />
+        </g>
+      </svg>
+      {[...rows.entries()].flatMap(([y, row]) =>
+        row.map((player, i) => (
+          <motion.button
+            type="button"
+            key={player.id}
+            onClick={() => onSelect(player.id)}
+            className="absolute w-24 -translate-x-1/2 -translate-y-1/2 text-center"
+            style={{ left: `${((i + 1) / (row.length + 1)) * 100}%`, top: `${y}%` }}
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 22, delay: 0.05 * i }}
+          >
+            <span className="mx-auto w-12 h-12 rounded-full bg-[#f5f5f7] text-black overflow-hidden flex items-center justify-center font-extrabold shadow-lg">
+              {player.avatar ? <img src={player.avatar} alt="" className="w-full h-full object-cover" /> : player.name.charAt(0).toUpperCase()}
+            </span>
+            <span className="block mt-1.5 text-[13px] font-semibold truncate">{player.name}</span>
+          </motion.button>
+        )),
+      )}
+    </div>
   );
-  return onClick ? (
-    <button type="button" onClick={onClick} className={className} title="View all matches and results">
-      {content}
-    </button>
-  ) : <div className={className}>{content}</div>;
 }
 
 function SeasonPodiumPhoto({
@@ -438,15 +404,12 @@ function SeasonPodiumPhoto({
 
   return (
     <>
-      <div className="panel overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-white/8 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="bento !p-0 overflow-hidden">
+        <div className="flex flex-col gap-3 p-7 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
-              <Medal className="h-5 w-5" />
-            </div>
             <div>
-              <h2 className="text-xl font-bold">Season podium</h2>
-              <p className="text-sm text-gray-500">One photo featuring the season's top three places.</p>
+              <p className="eyebrow">Season podium</p>
+              <p className="text-sm text-[#a1a1a6] mt-1">One photo featuring the season's top three places.</p>
             </div>
           </div>
 
@@ -558,19 +521,19 @@ function SeasonMatchesModal({ season, matches, onClose }: { season: Season; matc
             const completed = match.status === 'completed';
             const cancelled = match.status === 'cancelled';
             return (
-              <div key={match.id} className="rounded-2xl border border-white/8 bg-white/[0.025] p-4">
+              <div key={match.id} className="rounded-2xl bg-[var(--surface-2)] p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm text-gray-400">
-                    <Calendar className="h-4 w-4 text-emerald-300" />
+                    <Calendar className="h-4 w-4 text-[var(--brand)]" />
                     <span>{formatSeasonMatchDate(match.date)}</span>
                     {match.time && <span className="text-gray-600">· {match.time}</span>}
                   </div>
                   <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
                     completed
-                      ? 'bg-emerald-400/10 text-emerald-300'
+                      ? 'bg-[var(--surface-3)] text-[#a1a1a6]'
                       : cancelled
                         ? 'bg-rose-400/10 text-rose-300'
-                        : 'bg-blue-400/10 text-blue-300'
+                        : 'bg-[rgba(48,209,88,0.14)] text-[var(--brand)]'
                   }`}>
                     {completed ? 'Full time' : match.status}
                   </span>
@@ -578,14 +541,14 @@ function SeasonMatchesModal({ season, matches, onClose }: { season: Season; matc
 
                 <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
                   <p className="truncate text-right font-semibold">{match.teamA.name || 'Team A'}</p>
-                  <div className="min-w-20 rounded-xl border border-white/8 bg-black/25 px-3 py-2 text-center">
+                  <div className="tabular min-w-20 px-3 py-1 text-center">
                     {completed ? (
-                      <span className="text-xl font-black text-white">{match.teamA.score ?? 0} – {match.teamB.score ?? 0}</span>
+                      <span className="text-2xl font-extrabold tracking-[-0.03em]">{match.teamA.score ?? 0} – {match.teamB.score ?? 0}</span>
                     ) : (
                       <span className="text-sm font-bold text-gray-500">VS</span>
                     )}
                   </div>
-                  <p className="truncate font-semibold">{match.teamB.name || 'Team B'}</p>
+                  <p className="truncate font-semibold text-[var(--team-b)]">{match.teamB.name || 'Team B'}</p>
                 </div>
 
                 {match.location && (
@@ -620,28 +583,9 @@ function formatSeasonMatchDate(date: Date) {
 function PlayerAvatar({ player, size = 'md' }: { player: Player; size?: 'sm' | 'md' | 'lg' }) {
   const className = size === 'lg' ? 'w-16 h-16 text-xl' : size === 'sm' ? 'w-7 h-7 text-xs' : 'w-10 h-10 text-sm';
   return (
-    <div className={`${className} shrink-0 rounded-full overflow-hidden bg-emerald-400/15 text-emerald-300 flex items-center justify-center font-bold`}>
+    <div className={`${className} shrink-0 rounded-full overflow-hidden bg-[#2c2c2e] text-[var(--foreground)] flex items-center justify-center font-bold`}>
       {player.avatar ? <img src={player.avatar} alt="" className="w-full h-full object-cover" /> : player.name.charAt(0).toUpperCase()}
     </div>
-  );
-}
-
-function FeaturedPlayer({ player, label, onClick }: { player?: Player; label: string; onClick?: (id: string) => void }) {
-  if (!player) {
-    return <div className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-gray-500">No player data yet.</div>;
-  }
-  return (
-    <button type="button" onClick={() => onClick?.(player.id)} className="w-full flex items-center gap-4 rounded-xl bg-white/[0.025] p-4 text-left hover:bg-white/[0.04]">
-      <PlayerAvatar player={player} size="lg" />
-      <div className="min-w-0 flex-1">
-        <p className="text-[10px] uppercase tracking-[0.22em] text-amber-300">{label}</p>
-        <p className="text-xl font-bold truncate">{player.name}</p>
-        <p className="text-sm text-gray-500">
-          {getTotalPoints(player)} pts · {player.totalGoals} G · {player.totalAssists} A
-          {player.cancellations > 0 ? ` · −${player.cancellations} OTK` : ''}
-        </p>
-      </div>
-    </button>
   );
 }
 
@@ -651,7 +595,7 @@ function PlayerOfSeasonSelect({ players, value, onChange }: { players: Player[];
       aria-label="Select Player of the Season"
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white"
+      className="field-input !py-2 text-sm"
     >
       <option value="">Auto: points leader</option>
       {players.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
@@ -668,7 +612,7 @@ function TeamOfSeasonEditor({ players, selectedIds, onSave }: { players: Player[
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="btn-secondary px-3 py-2 text-xs">Edit team</button>
+      <button type="button" onClick={() => setOpen(true)} className="btn-secondary !px-3.5 !py-1.5 text-[13px]">Edit team</button>
       <AnimatePresence>
         {open && (
           <ModalShell onClose={() => setOpen(false)}>
@@ -687,14 +631,14 @@ function TeamOfSeasonEditor({ players, selectedIds, onSave }: { players: Player[
                     type="button"
                     key={player.id}
                     onClick={() => setDraftIds((ids) => selected ? ids.filter((id) => id !== player.id) : [...ids, player.id])}
-                    className={`w-full flex items-center gap-3 rounded-xl border p-3 text-left ${selected ? 'border-violet-300/30 bg-violet-400/10' : 'border-white/8 bg-white/[0.02]'}`}
+                    className={`w-full flex items-center gap-3 rounded-xl border p-3 text-left ${selected ? 'border-[rgba(48,209,88,0.35)] bg-[rgba(48,209,88,0.08)]' : 'border-transparent bg-[var(--surface-2)]'}`}
                   >
                     <PlayerAvatar player={player} />
                     <div className="flex-1">
                       <p className="font-semibold">{player.name}</p>
                       <p className="text-xs text-gray-500">{getTotalPoints(player)} pts · {player.matchesPlayed} matches</p>
                     </div>
-                    <span className={`w-6 h-6 rounded-md border flex items-center justify-center ${selected ? 'bg-violet-400 border-violet-300 text-violet-950' : 'border-white/15'}`}>
+                    <span className={`w-6 h-6 rounded-full border flex items-center justify-center ${selected ? 'bg-[var(--brand)] border-[var(--brand)] text-black' : 'border-white/20'}`}>
                       {selected && <Check className="w-4 h-4" />}
                     </span>
                   </button>
@@ -746,7 +690,7 @@ function StartSeasonModal({ suggestedName, activeSeason, scheduledMatchCount, on
       )}
 
       <label className="block text-sm font-medium mb-2" htmlFor="new-season-name">Season name</label>
-      <div className="flex items-center rounded-xl border border-white/10 bg-black/20 focus-within:border-emerald-400/40">
+      <div className="flex items-center rounded-xl bg-[var(--surface-2)] focus-within:ring-2 focus-within:ring-[var(--brand)]/40">
         <span className="pl-4 text-gray-500">Sezona</span>
         <input
           id="new-season-name"
@@ -787,14 +731,14 @@ function StartSeasonModal({ suggestedName, activeSeason, scheduledMatchCount, on
 function ModalShell({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="modal-backdrop"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <motion.div
-        className="panel w-full max-w-xl p-6 shadow-2xl"
+        className="modal-panel !block w-full max-w-xl p-6 overflow-y-auto"
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 10, scale: 0.98 }}
@@ -807,21 +751,4 @@ function ModalShell({ children, onClose }: { children: React.ReactNode; onClose:
 
 function CloseButton({ onClick }: { onClick: () => void }) {
   return <button type="button" onClick={onClick} className="icon-action shrink-0"><X className="w-4 h-4" /></button>;
-}
-
-function Rank({ rank }: { rank: number }) {
-  if (rank <= 3) {
-    const color = rank === 1 ? 'text-amber-300' : rank === 2 ? 'text-slate-300' : 'text-orange-400';
-    return <div className="flex items-center gap-1"><Medal className={`w-5 h-5 ${color}`} /><span className="text-sm font-bold">{rank}</span></div>;
-  }
-  return <span className="pl-2 text-sm font-bold text-gray-500">{rank}</span>;
-}
-
-function StandingValue({ label, value, accent = false }: { label: string; value: number; accent?: boolean }) {
-  return (
-    <div className="text-center">
-      <p className={`font-bold ${accent ? 'text-emerald-300 text-lg' : ''}`}>{value}</p>
-      <p className="text-[10px] uppercase tracking-wider text-gray-600">{label}</p>
-    </div>
-  );
 }

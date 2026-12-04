@@ -1,7 +1,7 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
-import { Home, Users, Calendar, Trophy, LogOut, Menu, X, History } from 'lucide-react';
+import { Home, Users, Calendar, Trophy, LogOut, History } from 'lucide-react';
 
 interface LayoutProps {
   children: ReactNode;
@@ -9,173 +9,147 @@ interface LayoutProps {
   onNavigate: (page: string) => void;
 }
 
+const navigation = [
+  { name: 'Home', icon: Home, page: 'dashboard' },
+  { name: 'Matches', icon: Calendar, page: 'matches' },
+  { name: 'Players', icon: Users, page: 'players' },
+  { name: 'Table', icon: Trophy, page: 'leaderboard' },
+  { name: 'Seasons', icon: History, page: 'seasons' },
+];
+
+const spring = { type: 'spring' as const, stiffness: 420, damping: 34 };
+
 export function Layout({ children, currentPage, onNavigate }: LayoutProps) {
   const { signOut, userProfile } = useAuth();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const initial = (userProfile?.displayName || userProfile?.email || '?').charAt(0).toUpperCase();
 
-  const navigation = [
-    { name: 'Dashboard', icon: Home, page: 'dashboard' },
-    { name: 'Players', icon: Users, page: 'players' },
-    { name: 'Matches', icon: Calendar, page: 'matches' },
-    { name: 'Leaderboard', icon: Trophy, page: 'leaderboard' },
-    { name: 'Seasons', icon: History, page: 'seasons' },
-  ];
+  useEffect(() => {
+    if (!accountOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!accountRef.current?.contains(event.target as Node)) setAccountOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [accountOpen]);
 
-  const handleSignOut = async () => {
-    await signOut();
-  };
+  const accountMenu = (
+    <div ref={accountRef} className="relative">
+      <button
+        type="button"
+        aria-label="Account"
+        aria-expanded={accountOpen}
+        onClick={() => setAccountOpen((open) => !open)}
+        className="w-10 h-10 rounded-full bg-[#2c2c2e] text-sm font-semibold flex items-center justify-center hover:bg-[#3a3a3c] transition"
+      >
+        {initial}
+      </button>
+      <AnimatePresence>
+        {accountOpen && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: -6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="absolute right-0 top-12 w-64 rounded-2xl glass p-2 shadow-2xl origin-top-right z-50"
+          >
+            <div className="px-3 py-2.5">
+              <p className="text-sm font-medium truncate">{userProfile?.email}</p>
+              <p className="text-xs text-[#a1a1a6] capitalize">{userProfile?.role}</p>
+            </div>
+            <div className="h-px bg-white/10 my-1" />
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-[#ff453a] hover:bg-white/5 transition"
+            >
+              <LogOut className="w-4 h-4" strokeWidth={1.75} />
+              Sign out
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 
   return (
     <div className="min-h-screen">
-      <nav className="sticky top-0 z-40 glass border-b border-white/5 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center">
-              <motion.div
-                className="flex items-center gap-3"
-                initial={{ opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.4 }}
-              >
-                <motion.div
-                  className="w-10 h-10 rounded-xl overflow-hidden shadow-lg shadow-black/40 ring-1 ring-white/10"
-                  whileHover={{ rotate: [0, -10, 10, 0], scale: 1.08 }}
-                  transition={{ duration: 0.5 }}
-                >
-                  <img src="/fuca_logo.png" alt="Fuca" className="w-full h-full object-cover" />
-                </motion.div>
-                <div>
-                  <h1 className="text-lg font-bold tracking-tight">Fuca <span className="text-emerald-400">·</span> Sunday League</h1>
-                  <p className="text-[11px] text-gray-500 uppercase tracking-wider">Football Dashboard</p>
-                </div>
-              </motion.div>
-
-              <div className="hidden lg:flex ml-8 space-x-1">
-                {navigation.map((item) => {
-                  const Icon = item.icon;
-                  const active = currentPage === item.page;
-                  return (
-                    <button
-                      key={item.name}
-                      onClick={() => {
-                        onNavigate(item.page);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`relative nav-link ${active ? 'active' : ''}`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="nav-active-indicator"
-                          className="absolute inset-0 rounded-lg bg-emerald-500/15 border border-emerald-500/30 -z-0"
-                          transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                        />
-                      )}
-                      <span className="relative z-10 flex items-center gap-2">
-                        <Icon className="w-4 h-4" />
-                        {item.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="hidden lg:flex user-chip">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-400 to-violet-600 flex items-center justify-center text-violet-950 font-bold text-sm">
-                  {userProfile?.email?.charAt(0).toUpperCase() ?? '?'}
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-medium leading-tight">{userProfile?.email}</p>
-                  <p className="text-[10px] text-gray-500 capitalize">{userProfile?.role}</p>
-                </div>
-              </div>
-
-              <motion.button
-                onClick={handleSignOut}
-                title="Sign out"
-                className="hidden lg:flex icon-action"
-                whileHover={{ scale: 1.08 }}
-                whileTap={{ scale: 0.92 }}
-              >
-                <LogOut className="w-4 h-4" />
-              </motion.button>
-
+      {/* Desktop: floating pill */}
+      <nav aria-label="Main" className="hidden lg:flex sticky top-4 z-40 justify-center px-4 pt-4">
+        <div className="glass flex items-center gap-1 p-1.5 rounded-full shadow-[0_10px_40px_-10px_rgba(0,0,0,0.8)]">
+          <button
+            type="button"
+            onClick={() => onNavigate('dashboard')}
+            className="flex items-center gap-2 pl-1.5 pr-4 py-1 font-bold tracking-tight"
+          >
+            <img src="/fuca_logo.png" alt="" className="w-8 h-8 rounded-full object-cover" />
+            Fuca
+          </button>
+          {navigation.map((item) => {
+            const active = currentPage === item.page;
+            return (
               <button
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="lg:hidden p-2 text-gray-600 hover:text-gray-900 relative"
+                key={item.page}
+                type="button"
+                onClick={() => onNavigate(item.page)}
+                aria-current={active ? 'page' : undefined}
+                className={`nav-link ${active ? 'active' : ''}`}
               >
-                <AnimatePresence mode="wait" initial={false}>
+                {active && (
                   <motion.span
-                    key={mobileMenuOpen ? 'x' : 'menu'}
-                    initial={{ rotate: -90, opacity: 0 }}
-                    animate={{ rotate: 0, opacity: 1 }}
-                    exit={{ rotate: 90, opacity: 0 }}
-                    transition={{ duration: 0.18 }}
-                    className="inline-flex"
-                  >
-                    {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-                  </motion.span>
-                </AnimatePresence>
+                    layoutId="nav-pill"
+                    className="absolute inset-0 rounded-full bg-[#f5f5f7]"
+                    transition={spring}
+                  />
+                )}
+                <span className="relative z-10">{item.name}</span>
               </button>
-            </div>
-          </div>
+            );
+          })}
+          <div className="ml-1">{accountMenu}</div>
         </div>
-
-        <AnimatePresence initial={false}>
-          {mobileMenuOpen && (
-            <motion.div
-              key="mobile-menu"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:hidden border-t border-gray-200 overflow-hidden"
-            >
-              <div className="px-4 py-3 space-y-1">
-                {navigation.map((item, idx) => {
-                  const Icon = item.icon;
-                  return (
-                    <motion.button
-                      key={item.name}
-                      onClick={() => {
-                        onNavigate(item.page);
-                        setMobileMenuOpen(false);
-                      }}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.04 * idx }}
-                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition ${
-                        currentPage === item.page
-                          ? 'bg-green-100 text-green-700'
-                          : 'text-gray-600 hover:bg-gray-100'
-                      }`}
-                    >
-                      <Icon className="w-5 h-5" />
-                      {item.name}
-                    </motion.button>
-                  );
-                })}
-                <div className="pt-3 mt-3 border-t border-gray-200">
-                  <div className="px-4 py-2 mb-2">
-                    <p className="text-sm font-medium text-gray-900">{userProfile?.email}</p>
-                    <p className="text-xs text-gray-500 capitalize">{userProfile?.role}</p>
-                  </div>
-                  <button
-                    onClick={handleSignOut}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-red-600 hover:bg-red-50 rounded-lg transition"
-                  >
-                    <LogOut className="w-5 h-5" />
-                    Sign Out
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </nav>
 
-      <main>{children}</main>
+      {/* Mobile: slim top bar */}
+      <header className="lg:hidden sticky top-0 z-40 flex items-center justify-between px-5 pt-[max(env(safe-area-inset-top),12px)] pb-3 bg-black/70 backdrop-blur-xl">
+        <div className="flex items-center gap-2 font-bold tracking-tight text-lg">
+          <img src="/fuca_logo.png" alt="" className="w-8 h-8 rounded-full object-cover" />
+          Fuca
+        </div>
+        {accountMenu}
+      </header>
+
+      <main className="pb-32 lg:pb-16">{children}</main>
+
+      {/* Mobile: iOS-style tab bar */}
+      <nav
+        aria-label="Main"
+        className="lg:hidden fixed inset-x-4 z-40 bottom-[max(env(safe-area-inset-bottom),16px)] glass rounded-full p-1.5 flex justify-around shadow-[0_10px_40px_-10px_rgba(0,0,0,0.9)]"
+      >
+        {navigation.map((item) => {
+          const Icon = item.icon;
+          const active = currentPage === item.page;
+          return (
+            <button
+              key={item.page}
+              type="button"
+              aria-label={item.name}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => onNavigate(item.page)}
+              className="relative w-14 h-12 flex items-center justify-center rounded-full"
+            >
+              {active && (
+                <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-[#f5f5f7]" transition={spring} />
+              )}
+              <Icon
+                className={`relative z-10 w-[22px] h-[22px] ${active ? 'text-black' : 'text-[#a1a1a6]'}`}
+                strokeWidth={1.75}
+              />
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

@@ -1,7 +1,8 @@
+import { motion } from 'motion/react';
+import { format } from 'date-fns';
+import { ChevronLeft } from 'lucide-react';
 import { useData } from '../../contexts/DataContext';
 import { PlayerStatsLine } from '../../types';
-import { ArrowLeft, Trophy, Target, TrendingUp, Award, Calendar, User, Flame, Medal, UserMinus } from 'lucide-react';
-import { format } from 'date-fns';
 import { getPlayerAwardCounts } from '../../lib/matchAwards';
 import { getSavePoints, getTotalPoints } from '../../lib/playerStats';
 import { getPlayerCurrentStreak, getPlayerMvpCount, getPlayerRecentForm } from '../../lib/storyStats';
@@ -11,6 +12,15 @@ interface PlayerProfileScreenProps {
   seasonId?: string;
   onBack: () => void;
 }
+
+const positionShort: Record<string, string> = {
+  Forward: 'FWD',
+  Midfielder: 'MID',
+  Defender: 'DEF',
+  Goalkeeper: 'GK',
+};
+
+const ease = [0.22, 1, 0.36, 1] as const;
 
 export function PlayerProfileScreen({ playerId, seasonId, onBack }: PlayerProfileScreenProps) {
   const { players: activePlayers, matches: activeMatches, goals: activeGoals, allMatches, allGoals, activeSeason, seasons, getPlayersForSeason } = useData();
@@ -23,355 +33,289 @@ export function PlayerProfileScreen({ playerId, seasonId, onBack }: PlayerProfil
 
   if (!player) {
     return (
-      <div className="p-6 max-w-4xl mx-auto">
-        <button onClick={onBack} className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-6">
-          <ArrowLeft className="w-5 h-5" /> Back
-        </button>
-        <p className="text-gray-600">Player not found</p>
+      <div className="px-4 sm:px-6 pt-6 lg:pt-10 max-w-6xl mx-auto">
+        <BackButton onBack={onBack} />
+        <p className="text-[#a1a1a6] mt-6">Player not found</p>
       </div>
     );
   }
 
-  const playerGoals = goals.filter((g) => g.scorerId === playerId);
-  const playerAssists = goals.filter((g) => g.assistId === playerId);
-
-  const playerMatches = matches.filter(
-    (m) =>
-      m.status === 'completed' &&
-      (m.teamA.playerIds.includes(playerId) || m.teamB.playerIds.includes(playerId))
-  );
+  const playerMatches = matches
+    .filter(
+      (m) =>
+        m.status === 'completed' &&
+        (m.teamA.playerIds.includes(playerId) || m.teamB.playerIds.includes(playerId)),
+    )
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
   const recentForm = getPlayerRecentForm(matches, playerId, 5);
   const streak = getPlayerCurrentStreak(matches, playerId);
   const mvpCount = getPlayerMvpCount(matches, playerId);
   const awardCounts = getPlayerAwardCounts(matches, playerId);
-  const totalWeeklyAwards =
-    awardCounts.scorer + awardCounts.assist + awardCounts.goalkeeper + awardCounts.mvp;
   const manualStatsAdjustment = player.manualStatsAdjustment;
   const hasManualAdjustment = hasNonZeroStatAdjustment(manualStatsAdjustment);
+  const totalPoints = getTotalPoints(player);
+  const winRate = player.matchesPlayed > 0 ? `${Math.round((player.wins / player.matchesPlayed) * 100)}%` : '—';
+  const contribution =
+    player.matchesPlayed > 0 ? ((player.totalGoals + player.totalAssists) / player.matchesPlayed).toFixed(2) : '0.00';
+  const recordTotal = Math.max(1, player.wins + player.draws + player.losses);
+  const streakWord = { W: 'win', D: 'draw', L: 'loss' } as const;
 
-  const goalContributionPerMatch =
-    player.matchesPlayed > 0
-      ? ((player.totalGoals + player.totalAssists) / player.matchesPlayed).toFixed(2)
-      : '0.00';
-
-  const stats = [
-    { label: 'Total Goals', value: player.totalGoals, icon: Trophy, color: 'bg-yellow-500' },
-    { label: 'Total Assists', value: player.totalAssists, icon: Target, color: 'bg-blue-500' },
-    { label: 'Total Saves', value: player.totalSaves, icon: TrendingUp, color: 'bg-cyan-500' },
-    { label: 'Total Points', value: getTotalPoints(player), icon: Award, color: 'bg-green-500' },
-    { label: 'G+A per Match', value: goalContributionPerMatch, icon: TrendingUp, color: 'bg-purple-500' },
-    { label: 'Weekly Awards', value: totalWeeklyAwards, icon: Medal, color: 'bg-amber-500' },
-    { label: 'Otkazao', value: player.cancellations, icon: UserMinus, color: 'bg-rose-500' },
+  const cardStats = [
+    { label: 'GOL', value: player.totalGoals },
+    { label: 'AST', value: player.totalAssists },
+    { label: 'SAV', value: player.totalSaves },
+    { label: 'APP', value: player.matchesPlayed },
+    { label: 'WIN', value: winRate },
+    { label: 'OTK', value: player.cancellations, warn: player.cancellations > 0 },
   ];
 
-  const record = [
-    { label: 'Wins', value: player.wins, color: 'text-green-600' },
-    { label: 'Draws', value: player.draws, color: 'text-gray-600' },
-    { label: 'Losses', value: player.losses, color: 'text-red-600' },
+  const awards = [
+    { label: 'Baller', value: awardCounts.scorer },
+    { label: 'Wizard', value: awardCounts.assist },
+    { label: 'Brick Wall', value: awardCounts.goalkeeper },
+    { label: 'MVP', value: Math.max(mvpCount, awardCounts.mvp) },
   ];
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <button
-        onClick={onBack}
-        className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-6 transition"
-      >
-        <ArrowLeft className="w-5 h-5" />
-        Back
-      </button>
+    <div className="px-4 sm:px-6 pt-6 lg:pt-10 max-w-6xl mx-auto">
+      <BackButton onBack={onBack} />
 
-      <div className="bg-white rounded-xl shadow-md p-8 mb-6">
-        <div className="flex items-start gap-6 mb-6">
-          <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center overflow-hidden">
-            {player.avatar ? (
-              <img src={player.avatar} alt={player.name} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-4xl font-bold text-green-600">
-                {player.name.charAt(0).toUpperCase()}
+      <div className="flex flex-wrap gap-4 lg:gap-5 mt-5 items-start">
+        {/* Player card */}
+        <motion.section
+          aria-label="Player card"
+          className="relative overflow-hidden w-full lg:w-[380px] shrink-0 rounded-[2.25rem] p-8 border border-white/10"
+          style={{ background: 'linear-gradient(160deg, #1a3a24 0%, #0b140e 45%, #050505 100%)' }}
+          initial={{ opacity: 0, y: 16, rotateX: 8 }}
+          animate={{ opacity: 1, y: 0, rotateX: 0 }}
+          transition={{ duration: 0.6, ease }}
+        >
+          <div className="flex justify-between items-start">
+            <div>
+              <div className="tabular text-7xl font-extrabold tracking-[-0.05em] leading-[0.9]">{totalPoints}</div>
+              <div className="text-xs font-semibold tracking-[0.1em] text-[var(--brand)] mt-1.5">TOTAL PTS</div>
+              <div className="text-xl font-bold mt-4">
+                {player.position ? positionShort[player.position] ?? player.position : '—'}
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="inline-block px-3 py-1.5 rounded-full bg-white/10 text-xs font-semibold">
+                {player.status === 'active' ? 'Active' : 'Inactive'}
               </span>
-            )}
-          </div>
-          <div className="flex-1">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">{player.name}</h1>
-            <p className="text-sm text-emerald-600 font-medium mb-2">Sezona {viewedSeason.name}</p>
-            {player.nickname && (
-              <p className="text-xl text-gray-600 mb-2">"{player.nickname}"</p>
-            )}
-            <div className="flex items-center gap-4">
-              <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
-                {player.position || 'Unknown Position'}
-              </span>
-              <span
-                className={`px-3 py-1 rounded-full text-sm font-medium ${
-                  player.status === 'active'
-                    ? 'bg-green-100 text-green-700'
-                    : 'bg-gray-100 text-gray-700'
-                }`}
-              >
-                {player.status}
-              </span>
+              <p className="text-xs text-[#a1a1a6] mt-2">Sezona {viewedSeason.name}</p>
             </div>
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {stats.map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <div key={stat.label} className="text-center p-4 bg-gray-50 rounded-lg">
-                <div className={`${stat.color} w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-2`}>
-                  <Icon className="w-5 h-5 text-white" />
-                </div>
-                <p className="text-2xl font-bold text-gray-900 mb-1">{stat.value}</p>
-                <p className="text-sm text-gray-600">{stat.label}</p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div className="bg-white rounded-xl shadow-md p-6">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Match Record</h2>
-          <div className="space-y-4">
-            {record.map((item) => (
-              <div key={item.label} className="flex items-center justify-between">
-                <span className="text-gray-700">{item.label}</span>
-                <span className={`text-2xl font-bold ${item.color}`}>{item.value}</span>
+          <div className="w-44 h-44 mx-auto mt-2 rounded-full bg-white/[0.06] overflow-hidden flex items-center justify-center text-6xl font-extrabold text-white/50">
+            {player.avatar ? (
+              <img src={player.avatar} alt="" className="w-full h-full object-cover" />
+            ) : (
+              player.name.charAt(0).toUpperCase()
+            )}
+          </div>
+          <h1 className="text-center text-4xl font-extrabold tracking-[-0.04em] mt-6">{player.name}</h1>
+          <p className="text-center text-[15px] text-[#a1a1a6] mt-1">
+            {player.nickname ? `"${player.nickname}"` : ' '}
+          </p>
+          <div className="tabular grid grid-cols-3 gap-x-2 gap-y-4 mt-7 pt-6 border-t border-white/[0.12] text-center">
+            {cardStats.map((s) => (
+              <div key={s.label}>
+                <div className={`text-[26px] font-extrabold ${s.warn ? 'text-[#ff9f0a]' : ''}`}>{s.value}</div>
+                <div className="text-xs tracking-[0.06em] text-[#a1a1a6]">{s.label}</div>
               </div>
             ))}
-            {player.matchesPlayed > 0 && (
-              <div className="pt-4 border-t border-gray-200">
-                <div className="flex items-center justify-between">
-                  <span className="text-gray-700">Win Rate</span>
-                  <span className="text-2xl font-bold text-green-600">
-                    {((player.wins / player.matchesPlayed) * 100).toFixed(0)}%
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
-        </div>
+        </motion.section>
 
-        <div className="bg-white rounded-xl shadow-md p-6">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Season Stats</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-gray-700">Total Points</span>
-              <span className="text-2xl font-bold text-gray-900">
-                {getTotalPoints(player)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-700">Goals</span>
-              <span className="text-2xl font-bold text-yellow-600">{player.totalGoals}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-700">Assists</span>
-              <span className="text-2xl font-bold text-blue-600">{player.totalAssists}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-700">Saves</span>
-              <span className="text-2xl font-bold text-cyan-600">{player.totalSaves}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-700">Save Points</span>
-              <span className="text-2xl font-bold text-cyan-600">{getSavePoints(player.totalSaves)}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-700">Otkazao Penalty</span>
-              <span className="text-2xl font-bold text-rose-600">−{player.cancellations}</span>
-            </div>
-            <div className="pt-4 border-t border-gray-200">
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">Contribution/Match</span>
-                <span className="text-2xl font-bold text-purple-600">{goalContributionPerMatch}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {hasManualAdjustment && (
-        <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-6 mb-6">
-          <h2 className="text-xl font-bold text-emerald-900 mb-2">Manual Adjustments</h2>
-          <p className="text-sm text-emerald-800 mb-4">
-            These values are layered on top of match-derived stats.
-          </p>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-            <AdjustmentPill label="Goals" value={manualStatsAdjustment?.totalGoals ?? 0} />
-            <AdjustmentPill label="Assists" value={manualStatsAdjustment?.totalAssists ?? 0} />
-            <AdjustmentPill label="Saves" value={manualStatsAdjustment?.totalSaves ?? 0} />
-            <AdjustmentPill label="Otkazao" value={manualStatsAdjustment?.cancellations ?? 0} />
-            <AdjustmentPill label="Apps" value={manualStatsAdjustment?.matchesPlayed ?? 0} />
-            <AdjustmentPill label="Wins" value={manualStatsAdjustment?.wins ?? 0} />
-            <AdjustmentPill label="Draws" value={manualStatsAdjustment?.draws ?? 0} />
-            <AdjustmentPill label="Losses" value={manualStatsAdjustment?.losses ?? 0} />
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div className="bg-white rounded-xl shadow-md p-6">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Current Form</h2>
-          <div className="flex items-center gap-2 mb-4">
+        {/* Detail bento */}
+        <motion.div
+          className="flex-1 min-w-0 basis-[520px] grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5 content-start"
+          initial="hidden"
+          animate="show"
+          variants={{ hidden: {}, show: { transition: { staggerChildren: 0.06, delayChildren: 0.1 } } }}
+        >
+          <Tile>
+            <p className="eyebrow">Current form</p>
             {recentForm.length > 0 ? (
-              recentForm.map(({ match, result }) => (
-                <div
-                  key={match.id}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
-                    result === 'W'
-                      ? 'bg-green-100 text-green-700'
-                      : result === 'D'
-                      ? 'bg-gray-100 text-gray-700'
-                      : 'bg-red-100 text-red-700'
-                  }`}
-                  title={`${format(match.date, 'MMM dd')} · ${result}`}
-                >
-                  {result}
-                </div>
-              ))
+              <div className="flex gap-2 mt-4">
+                {recentForm.map(({ match, result }) => (
+                  <span
+                    key={match.id}
+                    className={`form-dot ${result} !w-7 !h-7`}
+                    title={`${format(match.date, 'MMM dd')} · ${result}`}
+                  />
+                ))}
+              </div>
             ) : (
-              <p className="text-gray-500">No recent form yet</p>
+              <p className="text-sm text-[#a1a1a6] mt-3">No recent form yet</p>
             )}
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-gray-700">Current Streak</span>
-            <span className="text-lg font-bold text-gray-900">
-              {streak.count > 0 ? `${streak.type}${streak.count}` : '—'}
-            </span>
-          </div>
-        </div>
+            <p className="text-[15px] text-[#a1a1a6] mt-4">
+              Streak{' '}
+              <span className="text-[var(--foreground)] font-semibold">
+                {streak.type !== 'none' && streak.count > 0
+                  ? `${streak.count} ${streakWord[streak.type]}${streak.count === 1 ? '' : streak.type === 'L' ? 'es' : 's'}`
+                  : '—'}
+              </span>
+            </p>
+          </Tile>
 
-        <div className="bg-white rounded-xl shadow-md p-6">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Story Stats</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-gray-700">
-                <Flame className="w-4 h-4 text-orange-500" />
-                Current Streak
-              </span>
-              <span className="text-2xl font-bold text-gray-900">
-                {streak.count > 0 ? streak.count : 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-gray-700">
-                <Trophy className="w-4 h-4 text-yellow-500" />
-                Baller Awards
-              </span>
-              <span className="text-2xl font-bold text-gray-900">{awardCounts.scorer}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-gray-700">
-                <Target className="w-4 h-4 text-blue-500" />
-                Wizard Awards
-              </span>
-              <span className="text-2xl font-bold text-gray-900">{awardCounts.assist}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-gray-700">
-                <TrendingUp className="w-4 h-4 text-cyan-500" />
-                Brick Wall Awards
-              </span>
-              <span className="text-2xl font-bold text-gray-900">{awardCounts.goalkeeper}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-gray-700">
-                <Medal className="w-4 h-4 text-emerald-500" />
-                MVP Awards
-              </span>
-              <span className="text-2xl font-bold text-gray-900">{Math.max(mvpCount, awardCounts.mvp)}</span>
-            </div>
-            <div className="pt-4 border-t border-gray-200">
-              <div className="flex items-center justify-between">
-                <span className="text-gray-700">Recent Form Line</span>
-                <span className="font-medium text-gray-900">
-                  {recentForm.map((entry) => entry.result).join(' ') || '—'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+          <Tile>
+            <p className="eyebrow">Contribution / match</p>
+            <p className="tabular text-6xl font-extrabold tracking-[-0.04em] leading-none mt-3">{contribution}</p>
+            <p className="text-[15px] text-[#a1a1a6] mt-2">goals + assists per game</p>
+          </Tile>
 
-      <div className="bg-white rounded-xl shadow-md p-6">
-        <h2 className="text-xl font-bold text-gray-900 mb-4">Recent Matches</h2>
-        <div className="space-y-3">
-          {playerMatches.slice(0, 5).map((match) => {
-            const isTeamA = match.teamA.playerIds.includes(playerId);
-            const playerTeam = isTeamA ? match.teamA : match.teamB;
-            const opponentTeam = isTeamA ? match.teamB : match.teamA;
-            const ps = playerTeam.score ?? 0;
-            const os = opponentTeam.score ?? 0;
-            const won = ps > os;
-            const draw = ps === os;
+          <Tile>
+            <p className="eyebrow">Match record</p>
+            <div className="flex h-3 rounded-full overflow-hidden gap-[3px] mt-5 bg-[var(--surface-2)]">
+              <motion.span
+                className="bg-[var(--brand)]"
+                initial={{ flexGrow: 0 }}
+                animate={{ flexGrow: player.wins / recordTotal }}
+                transition={{ duration: 0.9, ease }}
+              />
+              <motion.span
+                className="bg-[#48484a]"
+                initial={{ flexGrow: 0 }}
+                animate={{ flexGrow: player.draws / recordTotal }}
+                transition={{ duration: 0.9, ease }}
+              />
+              <motion.span
+                className="bg-[#ff453a]"
+                initial={{ flexGrow: 0 }}
+                animate={{ flexGrow: player.losses / recordTotal }}
+                transition={{ duration: 0.9, ease }}
+              />
+            </div>
+            <div className="tabular flex justify-between mt-3 text-[15px]">
+              <span><b>{player.wins}</b> <span className="text-[#a1a1a6]">W</span></span>
+              <span><b>{player.draws}</b> <span className="text-[#a1a1a6]">D</span></span>
+              <span><b>{player.losses}</b> <span className="text-[#a1a1a6]">L</span></span>
+            </div>
+          </Tile>
 
-            const matchGoals = playerGoals.filter((g) => g.matchId === match.id).length;
-            const matchAssists = playerAssists.filter((g) => g.matchId === match.id).length;
+          <Tile>
+            <p className="eyebrow">Points breakdown</p>
+            <ul className="tabular mt-3 space-y-2 text-[15px]">
+              <Row label="Goals + assists" value={`+${player.totalGoals + player.totalAssists}`} />
+              <Row label="Appearances" value={`+${player.matchesPlayed}`} />
+              <Row label="Save points" value={`+${getSavePoints(player.totalSaves)}`} />
+              <Row label="Otkazao penalty" value={`−${player.cancellations}`} warn={player.cancellations > 0} />
+            </ul>
+          </Tile>
 
-            return (
-              <div
-                key={match.id}
-                className="flex items-center justify-between p-4 bg-gray-50 rounded-lg"
-              >
-                <div className="flex items-center gap-4 flex-1 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-gray-400" />
-                    <span className="text-sm text-gray-600">{format(match.date, 'MMM dd')}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-medium ${
-                        won
-                          ? 'bg-green-100 text-green-700'
-                          : draw
-                          ? 'bg-gray-100 text-gray-700'
-                          : 'bg-red-100 text-red-700'
-                      }`}
-                    >
-                      {won ? 'W' : draw ? 'D' : 'L'}
-                    </span>
-                    <span className="text-sm font-medium text-gray-900">
-                      {ps} - {os}
-                    </span>
-                  </div>
-                  <span className="text-sm text-gray-600">{match.location}</span>
+          <Tile className="sm:col-span-2">
+            <p className="eyebrow">Weekly awards</p>
+            <div className="tabular grid grid-cols-4 gap-2 mt-4">
+              {awards.map((a) => (
+                <div key={a.label} className="rounded-2xl bg-[var(--surface-2)] px-3 py-3 text-center">
+                  <p className={`text-2xl font-extrabold ${a.value > 0 ? 'text-[#ffd60a]' : ''}`}>{a.value}</p>
+                  <p className="text-xs text-[#a1a1a6] mt-0.5 truncate">{a.label}</p>
                 </div>
-                {(matchGoals > 0 || matchAssists > 0) && (
-                  <div className="flex items-center gap-3 text-sm">
-                    {matchGoals > 0 && (
-                      <div className="flex items-center gap-1">
-                        <Trophy className="w-4 h-4 text-yellow-600" />
-                        <span className="font-medium text-gray-900">{matchGoals}</span>
-                      </div>
-                    )}
-                    {matchAssists > 0 && (
-                      <div className="flex items-center gap-1">
-                        <Target className="w-4 h-4 text-blue-600" />
-                        <span className="font-medium text-gray-900">{matchAssists}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
+              ))}
+            </div>
+          </Tile>
+
+          {hasManualAdjustment && (
+            <Tile className="sm:col-span-2">
+              <p className="eyebrow">Manual adjustments</p>
+              <p className="text-sm text-[#a1a1a6] mt-1">Layered on top of match-derived stats.</p>
+              <div className="tabular grid grid-cols-4 gap-2 mt-4 text-sm">
+                {(
+                  [
+                    ['Goals', manualStatsAdjustment?.totalGoals],
+                    ['Assists', manualStatsAdjustment?.totalAssists],
+                    ['Saves', manualStatsAdjustment?.totalSaves],
+                    ['Otkazao', manualStatsAdjustment?.cancellations],
+                    ['Apps', manualStatsAdjustment?.matchesPlayed],
+                    ['Wins', manualStatsAdjustment?.wins],
+                    ['Draws', manualStatsAdjustment?.draws],
+                    ['Losses', manualStatsAdjustment?.losses],
+                  ] as const
+                ).map(([label, raw]) => {
+                  const value = raw ?? 0;
+                  return (
+                    <div key={label} className="rounded-xl bg-[var(--surface-2)] px-3 py-2">
+                      <p className="text-[11px] uppercase tracking-wide text-[#a1a1a6]">{label}</p>
+                      <p className="font-bold">{value > 0 ? `+${value}` : value}</p>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
-          {playerMatches.length === 0 && (
-            <p className="text-gray-500 text-center py-4">No matches played yet</p>
+            </Tile>
           )}
-        </div>
+
+          <Tile className="sm:col-span-2">
+            <p className="eyebrow">Recent matches</p>
+            {playerMatches.length === 0 ? (
+              <p className="text-sm text-[#a1a1a6] mt-3">No matches played yet</p>
+            ) : (
+              <ul className="tabular mt-2 text-[15px]">
+                {playerMatches.slice(0, 5).map((match) => {
+                  const isTeamA = match.teamA.playerIds.includes(playerId);
+                  const ps = (isTeamA ? match.teamA.score : match.teamB.score) ?? 0;
+                  const os = (isTeamA ? match.teamB.score : match.teamA.score) ?? 0;
+                  const result = ps > os ? 'W' : ps === os ? 'D' : 'L';
+                  const g = goals.filter((x) => x.matchId === match.id && x.scorerId === playerId && !x.ownGoal).length;
+                  const a = goals.filter((x) => x.matchId === match.id && x.assistId === playerId).length;
+                  const contributionText = [g && `${g} ${g === 1 ? 'goal' : 'goals'}`, a && `${a} ${a === 1 ? 'assist' : 'assists'}`]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <li key={match.id} className="flex items-center gap-4 py-3 border-b border-white/[0.06] last:border-0">
+                      <span className={`form-dot ${result} !w-2.5 !h-2.5 shrink-0`} aria-label={result} />
+                      <span className="w-14 text-[#a1a1a6] shrink-0">{format(match.date, 'MMM d')}</span>
+                      <span className="flex-1 min-w-0 truncate">
+                        {match.teamA.name || 'Team A'} {match.teamA.score ?? 0}–{match.teamB.score ?? 0}{' '}
+                        <span className="text-[var(--team-b)]">{match.teamB.name || 'Team B'}</span>
+                      </span>
+                      {contributionText && <span className="text-[#a1a1a6] hidden sm:inline">{contributionText}</span>}
+                      {match.mvpId === playerId && (
+                        <span className="px-2.5 py-1 rounded-full bg-[rgba(48,209,88,0.14)] text-[var(--brand)] text-xs font-semibold">
+                          MVP
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Tile>
+        </motion.div>
       </div>
     </div>
   );
 }
 
-function AdjustmentPill({ label, value }: { label: string; value: number }) {
+function BackButton({ onBack }: { onBack: () => void }) {
   return (
-    <div className="rounded-lg bg-white px-3 py-2 border border-emerald-200">
-      <p className="text-xs uppercase tracking-wide text-emerald-700">{label}</p>
-      <p className="text-lg font-bold text-emerald-900">{value > 0 ? `+${value}` : value}</p>
-    </div>
+    <button
+      type="button"
+      onClick={onBack}
+      className="inline-flex items-center gap-0.5 text-[15px] font-medium text-[var(--brand)] hover:underline"
+    >
+      <ChevronLeft className="w-4 h-4" strokeWidth={2.25} />
+      Back
+    </button>
+  );
+}
+
+function Tile({ className = '', children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <motion.article
+      className={`bento ${className}`}
+      variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease } } }}
+    >
+      {children}
+    </motion.article>
+  );
+}
+
+function Row({ label, value, warn = false }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <li className="flex justify-between">
+      <span className="text-[#a1a1a6]">{label}</span>
+      <span className={warn ? 'text-[#ff9f0a]' : ''}>{value}</span>
+    </li>
   );
 }
 
