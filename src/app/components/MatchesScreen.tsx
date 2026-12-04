@@ -60,6 +60,7 @@ import { MatchRecapCard } from './MatchRecapCard';
 import { PostGamePhoto } from './PostGamePhoto';
 import { resolvePostGamePhotoPath } from '../../lib/postGamePhotos';
 import { uploadToImageKit } from '../../lib/imagekit';
+import { compareMatchesAsc, compareMatchesDesc } from '../../lib/matchOrder';
 
 const MATCH_DEV_ENV_STORAGE_KEY = 'fuca.match-dev-env';
 
@@ -232,8 +233,8 @@ export function MatchesScreen() {
     }
   };
 
-  const sortedUpcoming = [...upcomingMatches].sort((a, b) => a.date.getTime() - b.date.getTime());
-  const sortedResults = [...completedMatches].sort((a, b) => b.date.getTime() - a.date.getTime());
+  const sortedUpcoming = [...upcomingMatches].sort(compareMatchesAsc);
+  const sortedResults = [...completedMatches].sort(compareMatchesDesc);
   const [nextMatch, ...laterMatches] = sortedUpcoming;
 
   return (
@@ -1693,8 +1694,7 @@ function MatchDetailsModal({
         {isCompleted && match.recap && (
           <MatchRecapCard
             recap={match.recap}
-            title="Post-match recap"
-            subtitle="Generated the moment the final score was recorded."
+            title="Match story"
           />
         )}
 

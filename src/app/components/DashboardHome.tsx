@@ -14,6 +14,7 @@ import {
   getTopFormPlayer,
 } from '../../lib/storyStats';
 import type { Match, Player } from '../../types';
+import { compareMatchesAsc, compareMatchesDesc } from '../../lib/matchOrder';
 
 interface DashboardHomeProps {
   onNavigate?: (page: string) => void;
@@ -28,10 +29,10 @@ export function DashboardHome({ onNavigate, onOpenRsvp }: DashboardHomeProps) {
 
   const completed = matches
     .filter((m) => m.status === 'completed')
-    .sort((a, b) => b.date.getTime() - a.date.getTime());
+    .sort(compareMatchesDesc);
   const upcomingMatch = matches
     .filter((m) => m.status === 'scheduled')
-    .sort((a, b) => a.date.getTime() - b.date.getTime())[0];
+    .sort(compareMatchesAsc)[0];
   const lastMatch = completed[0];
 
   const activePlayers = players.filter((p) => p.status === 'active');

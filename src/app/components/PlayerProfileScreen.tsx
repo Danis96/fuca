@@ -6,6 +6,7 @@ import { PlayerStatsLine } from '../../types';
 import { getPlayerAwardCounts } from '../../lib/matchAwards';
 import { getSavePoints, getTotalPoints } from '../../lib/playerStats';
 import { getPlayerCurrentStreak, getPlayerMvpCount, getPlayerRecentForm } from '../../lib/storyStats';
+import { compareMatchesDesc } from '../../lib/matchOrder';
 
 interface PlayerProfileScreenProps {
   playerId: string;
@@ -46,7 +47,7 @@ export function PlayerProfileScreen({ playerId, seasonId, onBack }: PlayerProfil
         m.status === 'completed' &&
         (m.teamA.playerIds.includes(playerId) || m.teamB.playerIds.includes(playerId)),
     )
-    .sort((a, b) => b.date.getTime() - a.date.getTime());
+    .sort(compareMatchesDesc);
   const recentForm = getPlayerRecentForm(matches, playerId, 5);
   const streak = getPlayerCurrentStreak(matches, playerId);
   const mvpCount = getPlayerMvpCount(matches, playerId);

@@ -1,5 +1,6 @@
 import { Goal, Match, Player } from '../types';
 import { getSavePoints } from './playerStats';
+import { compareMatchesAsc } from './matchOrder';
 
 type ResultCode = 'W' | 'D' | 'L';
 type StoryFeedItem = {
@@ -11,7 +12,7 @@ type StoryFeedItem = {
 function getCompletedMatches(matches: Match[]) {
   return matches
     .filter((match) => match.status === 'completed')
-    .sort((a, b) => a.date.getTime() - b.date.getTime());
+    .sort(compareMatchesAsc);
 }
 
 function getPlayerResult(match: Match, playerId: string): ResultCode | null {
@@ -241,7 +242,7 @@ export function getDailyStoryFeed(
   const recentMatches = completedMatches.slice(-3);
   const upcomingMatch = matches
     .filter((match) => match.status === 'scheduled')
-    .sort((a, b) => a.date.getTime() - b.date.getTime())[0] ?? null;
+    .sort(compareMatchesAsc)[0] ?? null;
   const topScorer = [...players].sort((a, b) => b.totalGoals - a.totalGoals)[0] ?? null;
   const topAssister = [...players].sort((a, b) => b.totalAssists - a.totalAssists)[0] ?? null;
   const topFormPlayer = getTopFormPlayer(players, matches, goals);

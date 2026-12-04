@@ -7,6 +7,7 @@ import { useData } from '../../contexts/DataContext';
 import { Match, Player, Season } from '../../types';
 import { getTotalPoints } from '../../lib/playerStats';
 import { uploadToImageKit } from '../../lib/imagekit';
+import { compareMatchesDesc } from '../../lib/matchOrder';
 
 interface SeasonsScreenProps {
   onSelectPlayer?: (id: string, seasonId: string) => void;
@@ -502,7 +503,7 @@ function SeasonPodiumPhoto({
 }
 
 function SeasonMatchesModal({ season, matches, onClose }: { season: Season; matches: Match[]; onClose: () => void }) {
-  const sortedMatches = [...matches].sort((a, b) => b.date.getTime() - a.date.getTime());
+  const sortedMatches = [...matches].sort(compareMatchesDesc);
 
   return (
     <ModalShell onClose={onClose}>

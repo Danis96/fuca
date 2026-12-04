@@ -1,4 +1,5 @@
 import { Award, Flame, Sparkles, TrendingUp } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { MatchRecap } from '../../types';
 
 interface MatchRecapCardProps {
@@ -8,92 +9,94 @@ interface MatchRecapCardProps {
   subtitle?: string;
 }
 
+function streakColor(label: string) {
+  if (/win/i.test(label)) return 'var(--brand)';
+  if (/los/i.test(label)) return 'var(--accent-rose)';
+  return '#a1a1a6';
+}
+
 export function MatchRecapCard({
   recap,
   compact = false,
   title = 'Post-match recap',
-  subtitle = 'Automatically generated from the recorded result.',
+  subtitle,
 }: MatchRecapCardProps) {
   const visiblePerformers = compact ? recap.topPerformers.slice(0, 2) : recap.topPerformers;
   const visibleAwards = compact ? recap.awardWinners.slice(0, 2) : recap.awardWinners;
   const visibleStreaks = compact ? recap.standoutStreaks.slice(0, 2) : recap.standoutStreaks;
 
   return (
-    <div className="rounded-[1.4rem] border border-white/10 bg-[linear-gradient(145deg,rgba(16,185,129,0.10),rgba(15,23,42,0.86))] p-5 shadow-[0_24px_70px_-38px_rgba(16,185,129,0.65)]">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <div className="pill mb-3 border-emerald-400/20 bg-emerald-500/10 text-emerald-200">
-            <Sparkles className="w-3 h-3" />
-            Match story
-          </div>
-          <h3 className="text-xl font-bold text-white">{title}</h3>
-          <p className="text-sm text-emerald-100/65">{subtitle}</p>
-        </div>
-        <div className="rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-right">
-          <p className="text-[10px] uppercase tracking-[0.24em] text-emerald-200/60 mb-1">Scoreline</p>
-          <p className="text-sm font-semibold text-white">{recap.scoreline}</p>
-        </div>
+    <section className="bento !p-5 sm:!p-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="eyebrow !text-[var(--brand)] flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5" />
+          {title}
+        </p>
+        <span className="tabular text-xs font-semibold text-[#8e8e93] truncate">{recap.scoreline}</span>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4">
-        <p className="text-[10px] uppercase tracking-[0.24em] text-emerald-200/60 mb-2">Headline</p>
-        <p className="text-lg font-semibold text-white">{recap.headline}</p>
-        <p className="mt-2 text-sm text-emerald-50/85">{recap.summary}</p>
-        <p className="mt-3 text-sm text-emerald-100/70">{recap.turningPoint}</p>
+      <h3 className="text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] leading-tight mt-3">{recap.headline}</h3>
+      <p className="text-[15px] text-[#d1d1d6] mt-2 leading-relaxed">{recap.summary}</p>
+      {recap.turningPoint && (
+        <p className="mt-4 border-l-2 border-[var(--brand)] pl-3 text-sm text-[#a1a1a6] leading-relaxed">{recap.turningPoint}</p>
+      )}
+      {subtitle && <p className="text-xs text-[#8e8e93] mt-3">{subtitle}</p>}
+
+      <div className={`mt-6 grid gap-x-6 gap-y-5 ${compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3'}`}>
+        <RecapColumn icon={<TrendingUp className="w-3.5 h-3.5" />} label="Top performers">
+          {visiblePerformers.map((performer) => (
+            <RecapRow key={`${performer.playerId}-${performer.playerName}`} title={performer.playerName} detail={performer.statLine} />
+          ))}
+          {visiblePerformers.length === 0 && <EmptyLine>No standout stat line this time.</EmptyLine>}
+        </RecapColumn>
+
+        <RecapColumn icon={<Award className="w-3.5 h-3.5" />} label="Award winners">
+          {visibleAwards.map((award) => (
+            <RecapRow key={award.key} title={award.title} detail={award.winnerName} />
+          ))}
+          {visibleAwards.length === 0 && <EmptyLine>No awards assigned.</EmptyLine>}
+        </RecapColumn>
+
+        <RecapColumn icon={<Flame className="w-3.5 h-3.5" />} label="Streaks">
+          {visibleStreaks.map((streak) => (
+            <RecapRow
+              key={`${streak.playerId}-${streak.label}`}
+              title={streak.label}
+              detail={streak.text}
+              dot={streakColor(streak.label)}
+            />
+          ))}
+          {visibleStreaks.length === 0 && <EmptyLine>No streak changed shape.</EmptyLine>}
+        </RecapColumn>
       </div>
+    </section>
+  );
+}
 
-      <div className={`mt-4 grid gap-4 ${compact ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-3'}`}>
-        <section className="rounded-2xl border border-white/10 bg-black/20 p-4">
-          <div className="flex items-center gap-2 mb-3">
-            <TrendingUp className="w-4 h-4 text-emerald-300" />
-            <h4 className="text-sm font-semibold text-white">Top performers</h4>
-          </div>
-          <div className="space-y-3">
-            {visiblePerformers.map((performer) => (
-              <div key={`${performer.playerId}-${performer.playerName}`} className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2">
-                <p className="text-sm font-medium text-white">{performer.playerName}</p>
-                <p className="text-xs text-emerald-100/70">{performer.statLine}</p>
-              </div>
-            ))}
-            {visiblePerformers.length === 0 && (
-              <p className="text-sm text-emerald-100/60">No standout individual stat line was logged for this one.</p>
-            )}
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-white/10 bg-black/20 p-4">
-          <div className="flex items-center gap-2 mb-3">
-            <Award className="w-4 h-4 text-emerald-300" />
-            <h4 className="text-sm font-semibold text-white">Award winners</h4>
-          </div>
-          <div className="space-y-3">
-            {visibleAwards.map((award) => (
-              <div key={award.key} className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2">
-                <p className="text-sm font-medium text-white">{award.title}</p>
-                <p className="text-xs text-emerald-100/70">{award.winnerName}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-white/10 bg-black/20 p-4">
-          <div className="flex items-center gap-2 mb-3">
-            <Flame className="w-4 h-4 text-emerald-300" />
-            <h4 className="text-sm font-semibold text-white">Standout streaks</h4>
-          </div>
-          <div className="space-y-3">
-            {visibleStreaks.map((streak) => (
-              <div key={`${streak.playerId}-${streak.label}`} className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2">
-                <p className="text-sm font-medium text-white">{streak.label}</p>
-                <p className="text-xs text-emerald-100/70">{streak.text}</p>
-              </div>
-            ))}
-            {visibleStreaks.length === 0 && (
-              <p className="text-sm text-emerald-100/60">No major streak changed shape after this result.</p>
-            )}
-          </div>
-        </section>
-      </div>
+function RecapColumn({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="eyebrow !text-[11px] flex items-center gap-1.5 pb-2 border-b border-white/[0.06]">
+        {icon}
+        {label}
+      </p>
+      <ul>{children}</ul>
     </div>
   );
+}
+
+function RecapRow({ title, detail, dot }: { title: string; detail: string; dot?: string }) {
+  return (
+    <li className="py-2.5 border-b border-white/[0.06] last:border-0">
+      <p className="text-sm font-semibold flex items-center gap-2 min-w-0">
+        {dot && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dot }} aria-hidden="true" />}
+        <span className="truncate">{title}</span>
+      </p>
+      <p className="text-xs text-[#8e8e93] mt-0.5">{detail}</p>
+    </li>
+  );
+}
+
+function EmptyLine({ children }: { children: ReactNode }) {
+  return <li className="py-2.5 text-sm text-[#8e8e93]">{children}</li>;
 }

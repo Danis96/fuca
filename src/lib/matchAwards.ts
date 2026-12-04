@@ -1,4 +1,5 @@
 import { Goal, Match, MatchAwards, MatchAwardKey, Player, SaveEntry } from '../types';
+import { compareMatchesAsc } from './matchOrder';
 
 export const DEFAULT_MATCH_AWARDS: MatchAwards = {
   scorer: { title: 'Week Top Scorer' },
@@ -162,7 +163,7 @@ export function getPlayerAwardCounts(matches: Match[], playerId: string) {
 export function getCurrentAwardTitles(matches: Match[], now = new Date()) {
   const nextScheduledMatch = matches
     .filter((match) => match.status === 'scheduled' && match.awards && match.date >= now)
-    .sort((a, b) => a.date.getTime() - b.date.getTime())[0];
+    .sort(compareMatchesAsc)[0];
 
   if (nextScheduledMatch?.awards) {
     return getResolvedMatchAwards(nextScheduledMatch.awards);
