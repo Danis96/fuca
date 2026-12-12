@@ -12,6 +12,7 @@ import { LeaderboardScreen } from './components/LeaderboardScreen';
 import { PlayerProfileScreen } from './components/PlayerProfileScreen';
 import { MatchRsvpScreen } from './components/MatchRsvpScreen';
 import { SeasonsScreen } from './components/SeasonsScreen';
+import { HeadToHeadScreen } from './components/rivalry/HeadToHeadScreen';
 import { Toaster } from 'sonner';
 
 function getRsvpMatchId() {
@@ -35,6 +36,7 @@ function AppContent() {
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [selectedPlayerSeasonId, setSelectedPlayerSeasonId] = useState<string | null>(null);
+  const [h2h, setH2h] = useState<{ a: string; b?: string; key: number } | null>(null);
   const [rsvpMatchId, setRsvpMatchId] = useState<string | null>(() => getRsvpMatchId());
 
   if (loading) {
@@ -75,7 +77,7 @@ function AppContent() {
     );
   }
 
-  const pageKey = rsvpMatchId ? `rsvp-${rsvpMatchId}` : selectedPlayerId ? `player-${selectedPlayerId}` : currentPage;
+  const pageKey = rsvpMatchId ? `rsvp-${rsvpMatchId}` : h2h ? `h2h-${h2h.key}` : selectedPlayerId ? `player-${selectedPlayerId}` : currentPage;
 
   const exitRsvp = () => {
     const nextUrl = new URL(window.location.href);
@@ -90,11 +92,27 @@ function AppContent() {
       return <MatchRsvpScreen matchId={rsvpMatchId} onBack={exitRsvp} />;
     }
 
+    if (h2h) {
+      return (
+        <HeadToHeadScreen
+          initialA={h2h.a}
+          initialB={h2h.b}
+          onBack={() => setH2h(null)}
+          onOpenPlayer={(id) => {
+            setH2h(null);
+            setSelectedPlayerSeasonId(null);
+            setSelectedPlayerId(id);
+          }}
+        />
+      );
+    }
+
     if (selectedPlayerId) {
       return (
         <PlayerProfileScreen
           playerId={selectedPlayerId}
           seasonId={selectedPlayerSeasonId ?? undefined}
+          onCompare={(a, b) => setH2h({ a, b, key: Date.now() })}
           onBack={() => {
             setSelectedPlayerId(null);
             setSelectedPlayerSeasonId(null);
@@ -111,7 +129,7 @@ function AppContent() {
       case 'matches':
         return <MatchesScreen />;
       case 'leaderboard':
-        return <LeaderboardScreen onSelectPlayer={(id) => { setSelectedPlayerSeasonId(null); setSelectedPlayerId(id); }} />;
+        return <LeaderboardScreen onSelectPlayer={(id) => { setSelectedPlayerSeasonId(null); setSelectedPlayerId(id); }} onOpenDuo={(a, b) => setH2h({ a, b, key: Date.now() })} />;
       case 'seasons':
         return <SeasonsScreen onSelectPlayer={(id, seasonId) => { setSelectedPlayerSeasonId(seasonId); setSelectedPlayerId(id); }} />;
       default:
@@ -121,7 +139,7 @@ function AppContent() {
 
   return (
     <DataProvider>
-      <Layout currentPage={currentPage} onNavigate={(page) => { setSelectedPlayerId(null); setSelectedPlayerSeasonId(null); setCurrentPage(page); }}>
+      <Layout currentPage={currentPage} onNavigate={(page) => { setH2h(null); setSelectedPlayerId(null); setSelectedPlayerSeasonId(null); setCurrentPage(page); }}>
         <AnimatePresence mode="wait">
           <motion.div
             key={pageKey}

@@ -1,6 +1,9 @@
 import { motion } from 'motion/react';
 import { format } from 'date-fns';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Swords } from 'lucide-react';
+import { getChemistry, getFormSeries } from '../../lib/rivalry';
+import { FormChart } from './rivalry/FormChart';
+import { ChemistryPanel } from './rivalry/ChemistryPanel';
 import { useData } from '../../contexts/DataContext';
 import { PlayerStatsLine } from '../../types';
 import { getPlayerAwardCounts } from '../../lib/matchAwards';
@@ -12,6 +15,7 @@ interface PlayerProfileScreenProps {
   playerId: string;
   seasonId?: string;
   onBack: () => void;
+  onCompare?: (playerId: string, rivalId?: string) => void;
 }
 
 const positionShort: Record<string, string> = {
@@ -23,7 +27,7 @@ const positionShort: Record<string, string> = {
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-export function PlayerProfileScreen({ playerId, seasonId, onBack }: PlayerProfileScreenProps) {
+export function PlayerProfileScreen({ playerId, seasonId, onBack, onCompare }: PlayerProfileScreenProps) {
   const { players: activePlayers, matches: activeMatches, goals: activeGoals, allMatches, allGoals, activeSeason, seasons, getPlayersForSeason } = useData();
   const viewedSeason = seasons.find((season) => season.id === seasonId) ?? activeSeason;
   const players = seasonId ? getPlayersForSeason(viewedSeason.id) : activePlayers;
@@ -49,6 +53,9 @@ export function PlayerProfileScreen({ playerId, seasonId, onBack }: PlayerProfil
     )
     .sort(compareMatchesDesc);
   const recentForm = getPlayerRecentForm(matches, playerId, 5);
+  const formSeries = getFormSeries(matches, goals, playerId, 10);
+  const chemistry = getChemistry(matches, goals, playerId, 2);
+  const playersById = new Map(players.map((p) => [p.id, p]));
   const streak = getPlayerCurrentStreak(matches, playerId);
   const mvpCount = getPlayerMvpCount(matches, playerId);
   const awardCounts = getPlayerAwardCounts(matches, playerId);
@@ -79,7 +86,19 @@ export function PlayerProfileScreen({ playerId, seasonId, onBack }: PlayerProfil
 
   return (
     <div className="px-4 sm:px-6 pt-6 lg:pt-10 max-w-6xl mx-auto">
-      <BackButton onBack={onBack} />
+      <div className="flex items-center justify-between">
+        <BackButton onBack={onBack} />
+        {onCompare && (
+          <button
+            type="button"
+            onClick={() => onCompare(playerId)}
+            className="inline-flex items-center gap-1.5 text-[15px] font-medium text-[var(--brand)] hover:underline"
+          >
+            <Swords className="w-4 h-4" strokeWidth={2} />
+            Head-to-head
+          </button>
+        )}
+      </div>
 
       <div className="flex flex-wrap gap-4 lg:gap-5 mt-5 items-start">
         {/* Player card */}
@@ -202,6 +221,23 @@ export function PlayerProfileScreen({ playerId, seasonId, onBack }: PlayerProfil
               <Row label="Save points" value={`+${getSavePoints(player.totalSaves)}`} />
               <Row label="Otkazao penalty" value={`−${player.cancellations}`} warn={player.cancellations > 0} />
             </ul>
+          </Tile>
+
+          <Tile className="sm:col-span-2">
+            <p className="eyebrow">Form</p>
+            <FormChart series={formSeries} />
+          </Tile>
+
+          <Tile className="sm:col-span-2">
+            <div className="flex items-baseline justify-between">
+              <p className="eyebrow">Chemistry</p>
+              <p className="text-[13px] text-[#a1a1a6]">% of points won together</p>
+            </div>
+            <ChemistryPanel
+              report={chemistry}
+              playersById={playersById}
+              onOpenRival={(id) => onCompare?.(playerId, id)}
+            />
           </Tile>
 
           <Tile className="sm:col-span-2">

@@ -155,6 +155,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       });
       setRawPlayers(list);
       setLoadingPlayers(false);
+    }, (error) => {
+      console.error('Failed to load players', error);
+      setLoadingPlayers(false);
     });
     return unsub;
   }, []);
@@ -248,6 +251,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       });
       setAllMatches(list);
       setLoadingMatches(false);
+    }, (error) => {
+      console.error('Failed to load matches', error);
+      setLoadingMatches(false);
     });
     return unsub;
   }, []);
@@ -268,6 +274,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         };
       });
       setAllGoals(list);
+      setLoadingGoals(false);
+    }, (error) => {
+      console.error('Failed to load goals', error);
       setLoadingGoals(false);
     });
     return unsub;

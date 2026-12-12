@@ -5,6 +5,7 @@ import { getPlayerAwardCounts } from '../../lib/matchAwards';
 import { getTotalPoints } from '../../lib/playerStats';
 import { getPlayerRecentForm } from '../../lib/storyStats';
 import type { Player } from '../../types';
+import { DuoBoard } from './rivalry/DuoBoard';
 
 type LeaderboardTab =
   | 'goals'
@@ -20,6 +21,7 @@ type LeaderboardTab =
 
 interface LeaderboardScreenProps {
   onSelectPlayer?: (id: string) => void;
+  onOpenDuo?: (aId: string, bId: string) => void;
 }
 
 const tabs: Array<{ id: LeaderboardTab; label: string; unit: string }> = [
@@ -37,8 +39,8 @@ const tabs: Array<{ id: LeaderboardTab; label: string; unit: string }> = [
 
 const medal = ['#ffd60a', '#d1d1d6', '#ff9f0a'];
 
-export function LeaderboardScreen({ onSelectPlayer }: LeaderboardScreenProps) {
-  const { players, matches, activeSeason } = useData();
+export function LeaderboardScreen({ onSelectPlayer, onOpenDuo }: LeaderboardScreenProps) {
+  const { players, matches, goals, activeSeason } = useData();
   const [activeTab, setActiveTab] = useState<LeaderboardTab>('total');
 
   const completedCount = matches.filter((m) => m.status === 'completed').length;
@@ -246,6 +248,8 @@ export function LeaderboardScreen({ onSelectPlayer }: LeaderboardScreenProps) {
         PTS = goals + assists + appearances + save points − Otkazao.
         {isAwardTab ? ' Awards column shows the selected award.' : ''}
       </p>
+
+      <DuoBoard players={players} matches={matches} goals={goals} onOpenDuo={(a, b) => onOpenDuo?.(a, b)} />
     </div>
   );
 }
